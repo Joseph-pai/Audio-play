@@ -60,7 +60,7 @@ export function App() {
 
   const [selectedFolderId, setSelectedFolderId] = useState<string>(ALL_LIBRARY_ID);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
@@ -129,6 +129,20 @@ export function App() {
 
   const displayedTracksRef = useRef(displayedTracks);
   displayedTracksRef.current = displayedTracks;
+
+  const selectedPlaybackTracks = useMemo(() => {
+    if (selectedIds.length === 0) return [];
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    const ordered: Track[] = [];
+    for (const id of selectedIds) {
+      const t = byId.get(id);
+      if (t) ordered.push(t);
+    }
+    return ordered;
+  }, [selectedIds, tracks]);
+
+  const selectedPlaybackTracksRef = useRef(selectedPlaybackTracks);
+  selectedPlaybackTracksRef.current = selectedPlaybackTracks;
 
   const currentTrack = useMemo(
     () => tracks.find((t) => t.id === currentTrackId) ?? null,
@@ -396,9 +410,11 @@ export function App() {
 
   const playNext = useCallback(
     (autoFromEnd = false) => {
-      const list = displayedTracksRef.current.filter((t) =>
-        runtimeFilesRef.current.has(t.id)
-      );
+      const sourceList =
+        selectedPlaybackTracksRef.current.length > 0
+          ? selectedPlaybackTracksRef.current
+          : displayedTracksRef.current;
+      const list = sourceList.filter((t) => runtimeFilesRef.current.has(t.id));
       if (list.length === 0) return;
 
       const curIdx = list.findIndex((t) => t.id === currentTrackIdRef.current);
@@ -411,7 +427,8 @@ export function App() {
       }
 
       let nextIdx = 0;
-      if (mode === 'shuffle' && list.length > 1) {
+      // When user has checked songs, play strictly in selection order unless shuffle is explicitly chosen
+      if (mode === 'shuffle' && list.length > 1 && selectedPlaybackTracksRef.current.length === 0) {
         do {
           nextIdx = Math.floor(Math.random() * list.length);
         } while (nextIdx === curIdx);
@@ -421,7 +438,6 @@ export function App() {
 
       const nextTrack = list[nextIdx];
       if (nextTrack) {
-        // Force fresh load even if same track in repeat-one
         currentTrackIdRef.current = null;
         void playTrack(nextTrack);
       }
@@ -430,9 +446,11 @@ export function App() {
   );
 
   const playPrev = useCallback(() => {
-    const list = displayedTracksRef.current.filter((t) =>
-      runtimeFilesRef.current.has(t.id)
-    );
+    const sourceList =
+      selectedPlaybackTracksRef.current.length > 0
+        ? selectedPlaybackTracksRef.current
+        : displayedTracksRef.current;
+    const list = sourceList.filter((t) => runtimeFilesRef.current.has(t.id));
     if (list.length === 0) return;
     const curIdx = list.findIndex((t) => t.id === currentTrackIdRef.current);
     const prevIdx = curIdx <= 0 ? list.length - 1 : curIdx - 1;
@@ -604,7 +622,7 @@ export function App() {
 
     setFolders(updatedFolders);
     await db.saveFolders(updatedFolders);
-    setSelectedIds(new Set());
+    setSelectedIds([]);
   };
 
   const handleRemoveFromActiveFolder = async (trackIds: string[]) => {
@@ -617,11 +635,7 @@ export function App() {
     };
     setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
     await db.saveFolder(updated);
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of trackIds) next.delete(id);
-      return next;
-    });
+    setSelectedIds((prev) => prev.filter((id) => !removeSet.has(id)));
   };
 
   const handleMoveTrackInFolder = async (trackId: string, direction: 'up' | 'down') => {
@@ -966,7 +980,6 @@ export function App() {
           onClose={() => setSidebarOpen(false)}
           onSelectFolder={(id) => {
             setSelectedFolderId(id);
-            setSelectedIds(new Set());
           }}
           onCreateFolder={(parentId) =>
             setFolderModal({
@@ -1076,15 +1089,18 @@ export function App() {
             selectedIds={selectedIds}
             onSearchChange={setSearchQuery}
             onToggleSelect={(id) =>
+              setSelectedIds((prev) =>
+                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+              )
+            }
+            onSelectAll={(ids) =>
               setSelectedIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(id)) next.delete(id);
-                else next.add(id);
-                return next;
+                const existing = new Set(prev);
+                const toAdd = ids.filter((id) => !existing.has(id));
+                return [...prev, ...toAdd];
               })
             }
-            onSelectAll={(ids) => setSelectedIds(new Set(ids))}
-            onClearSelection={() => setSelectedIds(new Set())}
+            onClearSelection={() => setSelectedIds([])}
             onPlayTrack={playTrack}
             onRenameTrack={(t) => setRenamingTrack(t)}
             onTrackVolumeChange={handleTrackVolumeChange}
@@ -1106,7 +1122,21 @@ export function App() {
         currentTime={currentTime}
         duration={duration}
         playbackMode={playbackMode}
-        onTogglePlay={() => void audioEngine.togglePlayPause()}
+        selectedCount={selectedIds.length}
+        hasPlayableTracks={
+          selectedPlaybackTracks.some((t) => runtimeFiles.has(t.id)) ||
+          displayedTracks.some((t) => runtimeFiles.has(t.id))
+        }
+        onTogglePlay={() => {
+          if (currentTrack) {
+            void audioEngine.togglePlayPause();
+          } else {
+            const firstPlayable =
+              selectedPlaybackTracks.find((t) => runtimeFiles.has(t.id)) ??
+              displayedTracks.find((t) => runtimeFiles.has(t.id));
+            if (firstPlayable) void playTrack(firstPlayable);
+          }
+        }}
         onPrev={playPrev}
         onNext={() => playNext(false)}
         onSeek={(sec) => audioEngine.seek(sec)}

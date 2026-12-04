@@ -26,7 +26,7 @@ interface TrackListProps {
   isFolderView: boolean;
   activeFolder: PlaylistFolder | null;
   searchQuery: string;
-  selectedIds: Set<string>;
+  selectedIds: string[];
   onSearchChange: (q: string) => void;
   onToggleSelect: (id: string) => void;
   onSelectAll: (visibleIds: string[]) => void;
@@ -87,9 +87,16 @@ export const TrackList: React.FC<TrackListProps> = ({
     });
   }, [tracks, searchQuery]);
 
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    selectedIds.forEach((id, idx) => map.set(id, idx + 1));
+    return map;
+  }, [selectedIds]);
+
   const visibleIds = useMemo(() => filteredTracks.map((t) => t.id), [filteredTracks]);
   const allVisibleSelected =
-    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    visibleIds.length > 0 && visibleIds.every((id) => selectedSet.has(id));
 
   return (
     <>
@@ -118,27 +125,35 @@ export const TrackList: React.FC<TrackListProps> = ({
             {allVisibleSelected ? '取消全選' : '全選曲目'}
           </button>
 
-          {selectedIds.size > 0 && (
+          {selectedIds.length > 0 && (
             <>
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => onOpenAssignModal(Array.from(selectedIds))}
+                onClick={() => onOpenAssignModal(selectedIds)}
               >
                 <FolderInput size={18} />
-                歸類至歌單 ({selectedIds.size})
+                歸類至歌單 ({selectedIds.length})
               </button>
 
               {isFolderView && (
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"
-                  onClick={() => onRemoveFromFolder(Array.from(selectedIds))}
+                  onClick={() => onRemoveFromFolder(selectedIds)}
                 >
                   <Trash2 size={18} />
                   從歌單移除
                 </button>
               )}
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onClearSelection}
+              >
+                清除勾選 ({selectedIds.length})
+              </button>
             </>
           )}
         </div>
@@ -173,7 +188,8 @@ export const TrackList: React.FC<TrackListProps> = ({
           filteredTracks.map((track, index) => {
             const isCurrent = track.id === currentTrackId;
             const isAvailable = runtimeFiles.has(track.id);
-            const isSelected = selectedIds.has(track.id);
+            const selectionOrder = selectedOrderMap.get(track.id);
+            const isSelected = selectionOrder !== undefined;
             const displayTitle = track.customTitle ?? track.parsedTitle;
             const volPct = Math.round(track.volumeGain * 100);
             const isDragOver = dragOverId === track.id && draggingId !== track.id;
@@ -221,12 +237,30 @@ export const TrackList: React.FC<TrackListProps> = ({
                   <button
                     type="button"
                     className="btn-ghost"
-                    style={{ padding: '6px', borderRadius: '8px' }}
+                    style={{
+                      padding: '6px',
+                      borderRadius: '8px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
                     onClick={() => onToggleSelect(track.id)}
                     aria-label={`選取 ${displayTitle}`}
                   >
                     {isSelected ? (
-                      <CheckSquare size={22} color="var(--accent)" />
+                      <>
+                        <CheckSquare size={22} color="var(--accent)" />
+                        <span
+                          style={{
+                            fontSize: '0.8rem',
+                            fontWeight: 800,
+                            color: 'var(--accent)',
+                            minWidth: '18px',
+                          }}
+                        >
+                          #{selectionOrder}
+                        </span>
+                      </>
                     ) : (
                       <Square size={22} color="var(--text-muted)" />
                     )}

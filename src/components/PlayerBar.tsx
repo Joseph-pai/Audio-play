@@ -21,6 +21,8 @@ interface PlayerBarProps {
   currentTime: number;
   duration: number;
   playbackMode: PlaybackMode;
+  selectedCount: number;
+  hasPlayableTracks: boolean;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -45,6 +47,8 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   currentTime,
   duration,
   playbackMode,
+  selectedCount,
+  hasPlayableTracks,
   onTogglePlay,
   onPrev,
   onNext,
@@ -87,8 +91,22 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           >
             {trackTitle}
           </div>
-          <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-            {activeFolder ? `歌單：${activeFolder.name}` : '全部本地曲庫'}
+          <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>{activeFolder ? `歌單：${activeFolder.name}` : '全部本地曲庫'}</span>
+            {selectedCount > 0 && (
+              <span
+                style={{
+                  color: 'var(--accent)',
+                  fontWeight: 700,
+                  background: 'var(--accent-soft)',
+                  padding: '2px 8px',
+                  borderRadius: '999px',
+                  fontSize: '0.82rem',
+                }}
+              >
+                已選 {selectedCount} 首 • 依序播放
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -112,7 +130,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={onPrev}
-            disabled={!currentTrack}
+            disabled={!currentTrack && selectedCount === 0}
             aria-label="上一首"
           >
             <SkipBack size={22} />
@@ -123,7 +141,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             className="btn btn-primary btn-icon"
             style={{ width: '52px', height: '52px' }}
             onClick={onTogglePlay}
-            disabled={!currentTrack}
+            disabled={!currentTrack && !hasPlayableTracks}
             aria-label={isPlaying ? '暫停' : '播放'}
           >
             {isPlaying ? <Pause size={26} /> : <Play size={26} />}
@@ -133,7 +151,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={onNext}
-            disabled={!currentTrack}
+            disabled={!currentTrack && selectedCount === 0}
             aria-label="下一首"
           >
             <SkipForward size={22} />

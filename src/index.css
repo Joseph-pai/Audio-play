@@ -640,8 +640,19 @@ input[type='range']::-moz-range-thumb {
 
   .track-controls {
     grid-column: 1 / -1;
-    justify-content: space-between;
+    justify-content: flex-start;
     width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .loudness-bar .track-volume-group {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .loudness-bar .track-volume-group span {
+    white-space: nowrap;
   }
 }
 
@@ -699,7 +710,7 @@ input[type='range']::-moz-range-thumb {
   }
 
   .track-volume-group {
-    flex: 1;
+    flex: 1 1 210px;
     min-width: 0;
     padding: 4px 8px;
   }
