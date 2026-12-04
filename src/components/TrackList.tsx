@@ -1,7 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   CheckSquare,
   FolderInput,
+  GripVertical,
   Music,
   Pause,
   Pencil,
@@ -35,6 +38,8 @@ interface TrackListProps {
   onResetTrackVolume: (trackId: string) => void;
   onOpenAssignModal: (trackIds: string[]) => void;
   onRemoveFromFolder: (trackIds: string[]) => void;
+  onMoveTrackInFolder: (trackId: string, direction: 'up' | 'down') => void;
+  onReorderTrackInFolder: (fromTrackId: string, toTrackId: string) => void;
 }
 
 function formatDuration(sec: number | null): string {
@@ -63,7 +68,12 @@ export const TrackList: React.FC<TrackListProps> = ({
   onResetTrackVolume,
   onOpenAssignModal,
   onRemoveFromFolder,
+  onMoveTrackInFolder,
+  onReorderTrackInFolder,
 }) => {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const canReorder = isFolderView && searchQuery.trim() === '';
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return tracks;
@@ -160,21 +170,54 @@ export const TrackList: React.FC<TrackListProps> = ({
             </p>
           </div>
         ) : (
-          filteredTracks.map((track) => {
+          filteredTracks.map((track, index) => {
             const isCurrent = track.id === currentTrackId;
             const isAvailable = runtimeFiles.has(track.id);
             const isSelected = selectedIds.has(track.id);
             const displayTitle = track.customTitle ?? track.parsedTitle;
             const volPct = Math.round(track.volumeGain * 100);
+            const isDragOver = dragOverId === track.id && draggingId !== track.id;
 
             return (
               <div
                 key={track.id}
+                draggable={canReorder}
+                onDragStart={(e) => {
+                  if (!canReorder) return;
+                  setDraggingId(track.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragOver={(e) => {
+                  if (!canReorder || !draggingId) return;
+                  e.preventDefault();
+                  setDragOverId(track.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverId === track.id) setDragOverId(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (canReorder && draggingId && draggingId !== track.id) {
+                    onReorderTrackInFolder(draggingId, track.id);
+                  }
+                  setDraggingId(null);
+                  setDragOverId(null);
+                }}
+                onDragEnd={() => {
+                  setDraggingId(null);
+                  setDragOverId(null);
+                }}
                 className={`track-row ${isCurrent ? 'playing' : ''} ${
                   !isAvailable ? 'unavailable' : ''
-                }`}
+                } ${isDragOver ? 'drag-over' : ''}`}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {canReorder && (
+                    <span className="drag-handle" title="拖曳調整歌單排序">
+                      <GripVertical size={20} />
+                    </span>
+                  )}
+
                   <button
                     type="button"
                     className="btn-ghost"
@@ -307,6 +350,45 @@ export const TrackList: React.FC<TrackListProps> = ({
                     <FolderInput size={16} />
                     歸類
                   </button>
+
+                  {canReorder && (
+                    <div style={{ display: 'inline-flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '6px 8px' }}
+                        disabled={index === 0}
+                        onClick={() => onMoveTrackInFolder(track.id, 'up')}
+                        title="上移一位"
+                        aria-label="上移一位"
+                      >
+                        <ArrowUp size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '6px 8px' }}
+                        disabled={index === filteredTracks.length - 1}
+                        onClick={() => onMoveTrackInFolder(track.id, 'down')}
+                        title="下移一位"
+                        aria-label="下移一位"
+                      >
+                        <ArrowDown size={16} />
+                      </button>
+                    </div>
+                  )}
+
+                  {isFolderView && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => onRemoveFromFolder([track.id])}
+                      title="從此歌單移除"
+                    >
+                      <Trash2 size={16} />
+                      移出
+                    </button>
+                  )}
                 </div>
               </div>
             );

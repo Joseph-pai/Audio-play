@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Folder, RotateCcw, X } from 'lucide-react';
+import { Check, Folder, PlusSquare, RotateCcw, Share, Smartphone, X } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
 
 interface FolderModalProps {
@@ -284,6 +284,121 @@ export const AssignFoldersModal: React.FC<AssignFoldersModalProps> = ({
           >
             <Check size={18} />
             套用歸類
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export type InstallPlatform = 'ios' | 'android' | 'desktop';
+
+interface InstallGuideModalProps {
+  isOpen: boolean;
+  platform: InstallPlatform;
+  onClose: () => void;
+}
+
+export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
+  isOpen,
+  platform,
+  onClose,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Smartphone size={22} color="var(--accent)" />
+            安裝 PulseDeck 到裝置桌面
+          </h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+
+        {platform === 'ios' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', lineHeight: 1.65 }}>
+            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+              iPhone / iPad 的 Safari 不提供網頁一鍵彈窗安裝，請依以下 3 步驟加入主畫面即可像原生 App 一樣全螢幕開啟：
+            </p>
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Share size={20} color="var(--accent)" />
+                <span>1. 點擊 Safari 下方（或右上角）的「分享」圖示</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <PlusSquare size={20} color="var(--accent)" />
+                <span>2. 向下滑動並選擇「加入主畫面 (Add to Home Screen)」</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Check size={20} color="var(--success)" />
+                <span>3. 點擊右上角「新增」即可在主畫面啟動 App</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {platform === 'android' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', lineHeight: 1.65 }}>
+            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+              Android 手機支援標準 PWA 本地安裝（需透過 HTTPS 網址，例如 Netlify 部署後的網址）：
+            </p>
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div>1. 使用 <strong>Chrome</strong> 或 <strong>Edge</strong> 開啟本網站</div>
+              <div>2. 點擊瀏覽器右上角「⋮」選單 →「<strong>安裝應用程式</strong>」或「加到主畫面」</div>
+              <div>3. 若使用 LINE / 微信內建瀏覽器開啟，請先選擇「以預設瀏覽器 (Chrome) 開啟」</div>
+            </div>
+          </div>
+        )}
+
+        {platform === 'desktop' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', lineHeight: 1.65 }}>
+            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+              Windows / Mac 桌面端支援直接安裝為獨立視窗應用程式（需透過 HTTPS 或 localhost）：
+            </p>
+            <div
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div>1. 使用 <strong>Chrome</strong> 或 <strong>Microsoft Edge</strong> 開啟本網站</div>
+              <div>2. 點擊網址列右側的「安裝圖示」或選單 →「<strong>將網站安裝為應用程式</strong>」</div>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            我知道了
           </button>
         </div>
       </div>

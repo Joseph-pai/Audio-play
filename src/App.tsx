@@ -3,11 +3,13 @@ import {
   Activity,
   AlertTriangle,
   Download,
+  FileAudio,
   FolderOpen,
   Menu,
   RefreshCw,
   RotateCcw,
   Sliders,
+  Smartphone,
   Upload,
 } from 'lucide-react';
 import {
@@ -38,6 +40,8 @@ import { PlayerBar } from './components/PlayerBar';
 import {
   AssignFoldersModal,
   FolderModal,
+  InstallGuideModal,
+  type InstallPlatform,
   RenameTrackModal,
 } from './components/Modals';
 
@@ -66,6 +70,9 @@ export function App() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [installPlatform, setInstallPlatform] = useState<InstallPlatform>('desktop');
 
   // Modals
   const [folderModal, setFolderModal] = useState<{
@@ -80,6 +87,7 @@ export function App() {
   const [assignModalTrackIds, setAssignModalTrackIds] = useState<string[] | null>(null);
 
   const dirInputRef = useRef<HTMLInputElement | null>(null);
+  const multiFileInputRef = useRef<HTMLInputElement | null>(null);
   const importJsonRef = useRef<HTMLInputElement | null>(null);
 
   // Refs for latest state in audio callbacks
@@ -102,10 +110,14 @@ export function App() {
   );
 
   const displayedTracks = useMemo(() => {
-    if (selectedFolderId === ALL_LIBRARY_ID) return tracks;
-    if (!activeFolder) return tracks;
-    const setIds = new Set(activeFolder.trackIds);
-    return tracks.filter((t) => setIds.has(t.id));
+    if (selectedFolderId === ALL_LIBRARY_ID || !activeFolder) return tracks;
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    const ordered: Track[] = [];
+    for (const id of activeFolder.trackIds) {
+      const t = byId.get(id);
+      if (t) ordered.push(t);
+    }
+    return ordered;
   }, [tracks, selectedFolderId, activeFolder]);
 
   const displayedTracksRef = useRef(displayedTracks);
@@ -121,14 +133,44 @@ export function App() {
     [tracks, runtimeFiles]
   );
 
-  // Capture PWA install prompt
+  // Capture PWA install prompt & detect platform / standalone / orientation
   useEffect(() => {
-    const handler = (e: Event) => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    setIsStandalone(standalone);
+
+    const ua = window.navigator.userAgent;
+    const isIOS =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    setInstallPlatform(isIOS ? 'ios' : isAndroid ? 'android' : 'desktop');
+
+    const handlePrompt = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
+    const handleResizeOrRotate = () => {
+      if (window.innerWidth > 980) {
+        setSidebarOpen(false);
+      }
+    };
+
+    window.addEventListener('beforeinstallprompt', handlePrompt);
+    window.addEventListener('appinstalled', handleInstalled);
+    window.addEventListener('resize', handleResizeOrRotate);
+    window.addEventListener('orientationchange', handleResizeOrRotate);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handlePrompt);
+      window.removeEventListener('appinstalled', handleInstalled);
+      window.removeEventListener('resize', handleResizeOrRotate);
+      window.removeEventListener('orientationchange', handleResizeOrRotate);
+    };
   }, []);
 
   // Load persisted data from IndexedDB on startup
@@ -520,7 +562,45 @@ export function App() {
     };
     setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
     await db.saveFolder(updated);
-    setSelectedIds(new Set());
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of trackIds) next.delete(id);
+      return next;
+    });
+  };
+
+  const handleMoveTrackInFolder = async (trackId: string, direction: 'up' | 'down') => {
+    if (!activeFolder) return;
+    const ids = [...activeFolder.trackIds];
+    const idx = ids.indexOf(trackId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= ids.length) return;
+    [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
+    const updated: PlaylistFolder = {
+      ...activeFolder,
+      trackIds: ids,
+      updatedAt: Date.now(),
+    };
+    setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    await db.saveFolder(updated);
+  };
+
+  const handleReorderTrackInFolder = async (fromTrackId: string, toTrackId: string) => {
+    if (!activeFolder || fromTrackId === toTrackId) return;
+    const ids = [...activeFolder.trackIds];
+    const fromIdx = ids.indexOf(fromTrackId);
+    const toIdx = ids.indexOf(toTrackId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    const updated: PlaylistFolder = {
+      ...activeFolder,
+      trackIds: ids,
+      updatedAt: Date.now(),
+    };
+    setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    await db.saveFolder(updated);
   };
 
   const handleFolderNormalizeToggle = async (folderId: string) => {
@@ -691,6 +771,14 @@ export function App() {
         onChange={handleFallbackFileInput}
       />
       <input
+        ref={multiFileInputRef}
+        type="file"
+        multiple
+        accept="audio/*"
+        style={{ display: 'none' }}
+        onChange={handleFallbackFileInput}
+      />
+      <input
         ref={importJsonRef}
         type="file"
         accept="application/json,.json"
@@ -714,22 +802,40 @@ export function App() {
         </div>
 
         <div className="header-actions">
-          {installPrompt && (
+          {!isStandalone && (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={async () => {
-                await installPrompt.prompt();
-                setInstallPrompt(null);
+                if (installPrompt) {
+                  await installPrompt.prompt();
+                  const choice = await installPrompt.userChoice;
+                  if (choice.outcome === 'accepted') {
+                    setInstallPrompt(null);
+                  }
+                } else {
+                  setInstallGuideOpen(true);
+                }
               }}
             >
-              安裝 App
+              <Smartphone size={18} />
+              {installPlatform === 'ios' ? '安裝到主畫面' : '安裝 App'}
             </button>
           )}
 
           <button type="button" className="btn btn-primary" onClick={handlePickFolder}>
             <FolderOpen size={20} />
             選擇本地資料夾
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => multiFileInputRef.current?.click()}
+            title="手機或 Safari 無法選取整個資料夾時，可直接多選音樂檔案"
+          >
+            <FileAudio size={18} />
+            選擇音樂檔
           </button>
 
           <button
@@ -931,6 +1037,8 @@ export function App() {
             onResetTrackVolume={handleResetTrackVolume}
             onOpenAssignModal={(ids) => setAssignModalTrackIds(ids)}
             onRemoveFromFolder={handleRemoveFromActiveFolder}
+            onMoveTrackInFolder={handleMoveTrackInFolder}
+            onReorderTrackInFolder={handleReorderTrackInFolder}
           />
         </main>
       </div>
@@ -977,6 +1085,12 @@ export function App() {
         folders={folders}
         onClose={() => setAssignModalTrackIds(null)}
         onApply={handleAssignToFolders}
+      />
+
+      <InstallGuideModal
+        isOpen={installGuideOpen}
+        platform={installPlatform}
+        onClose={() => setInstallGuideOpen(false)}
       />
     </div>
   );

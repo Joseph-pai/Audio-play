@@ -36,3 +36,8 @@
 ### Phase 5：建置驗證與 GitHub 推送
 - [x] **Task 5.1**：執行 `npm run build` 驗證 TypeScript 編譯與 Vite + PWA 打包零錯誤
 - [x] **Task 5.2**：初始化 Git 並推送至 GitHub，提供手動部署至 Netlify 說明
+
+### Phase 6：跨裝置體驗優化與歌單進階操作
+- [x] **Task 6.1**：優化響應式排版、安全區域 (`safe-area-inset`) 與手機橫屏翻轉緊湊佈局
+- [x] **Task 6.2**：補齊 iPhone Safari「安裝到主畫面」按鈕與引導彈窗，並檢查完善 Android / Windows PWA manifest 與多檔選取備案
+- [x] **Task 6.3**：自建歌單支援單曲一鍵移出、拖曳排序與上下移動按鈕排序，並同步更新播放順序與 `IndexedDB`
