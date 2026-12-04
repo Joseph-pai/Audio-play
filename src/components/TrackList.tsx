@@ -293,7 +293,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
-                        maxWidth: '280px',
+                        maxWidth: '100%',
                       }}
                       title={track.relativePath || track.originalName}
                     >

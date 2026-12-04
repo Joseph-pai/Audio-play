@@ -6,6 +6,8 @@ import {
   FileAudio,
   FolderOpen,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   RotateCcw,
   Sliders,
@@ -64,6 +66,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -906,11 +909,23 @@ export function App() {
         <div className="brand">
           <button
             type="button"
-            className="btn btn-secondary btn-sm mobile-only"
-            onClick={() => setSidebarOpen((v) => !v)}
-            aria-label="開啟歌單側邊欄"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              if (window.innerWidth <= 980) {
+                setSidebarOpen((v) => !v);
+              } else {
+                setSidebarCollapsed((v) => !v);
+              }
+            }}
+            title="顯示 / 隱藏歌單文件夾"
+            aria-label="顯示或隱藏歌單文件夾"
           >
-            <Menu size={20} />
+            <span className="mobile-only">
+              <Menu size={20} />
+            </span>
+            <span style={{ display: 'inline-flex' }} className="desktop-toggle-icon">
+              {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+            </span>
           </button>
           <span className="brand-title">PulseDeck</span>
           <span className="brand-badge">PWA 本地音頻播放器</span>
@@ -1023,6 +1038,7 @@ export function App() {
           selectedFolderId={selectedFolderId}
           totalTrackCount={libraryTracks.length}
           isOpen={sidebarOpen}
+          isCollapsed={sidebarCollapsed}
           onClose={() => setSidebarOpen(false)}
           onSelectFolder={(id) => {
             setSelectedFolderId(id);

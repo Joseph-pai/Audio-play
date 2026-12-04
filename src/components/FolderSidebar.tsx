@@ -14,6 +14,7 @@ interface FolderSidebarProps {
   selectedFolderId: string;
   totalTrackCount: number;
   isOpen: boolean;
+  isCollapsed: boolean;
   onClose: () => void;
   onSelectFolder: (id: string) => void;
   onCreateFolder: (parentId: string | null) => void;
@@ -26,6 +27,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
   selectedFolderId,
   totalTrackCount,
   isOpen,
+  isCollapsed,
   onClose,
   onSelectFolder,
   onCreateFolder,
@@ -119,7 +121,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
   };
 
   return (
-    <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
+    <aside className={`sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
       <div
         className="sidebar-section"
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}
