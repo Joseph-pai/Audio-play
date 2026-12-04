@@ -67,3 +67,7 @@
 - [x] **Task 12.1**：將響度分析與歌單平均音量設定收合為「響度與音量設定」切換按鈕，預設不佔用空間
 - [x] **Task 12.2**：點擊「分析 / 重新分析響度」支援對當前檢視所有已授權曲目重新分析
 - [x] **Task 12.3**：整合 `Media Session API` 鎖屏控制、`AudioContext` 背景切歌容錯與 `Wake Lock` 防熄屏開關
+
+### Phase 13：音訊快取自動恢復與品牌更名 Audio Play
+- [x] **Task 13.1**：在 `IndexedDB` 新增 `audioFiles` 快取，重開網頁時自動恢復本地音訊綁定，僅於實際缺少檔案時才顯示重新授權橫幅
+- [x] **Task 13.2**：將 App 名稱全面由 `PulseDeck` 更名為 `Audio Play`

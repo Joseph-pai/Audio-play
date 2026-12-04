@@ -10,8 +10,8 @@ export default defineConfig({
       includeAssets: ['icon.svg', 'pwa-192x192.png', 'pwa-512x512.png', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
-        name: 'PulseDeck 本地音樂播放器',
-        short_name: 'PulseDeck',
+        name: 'Audio Play 本地音樂播放器',
+        short_name: 'Audio Play',
         description: '高可讀性、支援虛擬歌單與單曲/歌單音量平衡的現代化本地音頻播放器',
         theme_color: '#0b0f19',
         background_color: '#0b0f19',

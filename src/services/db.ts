@@ -1,12 +1,20 @@
 import type { PlaylistFolder, Track } from '../types';
 
 const DB_NAME = 'pulsedeck-audio-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORE_TRACKS = 'tracks';
 const STORE_FOLDERS = 'folders';
 const STORE_HANDLES = 'handles';
 const STORE_SETTINGS = 'settings';
+const STORE_AUDIO_FILES = 'audioFiles';
+
+export interface CachedAudioFile {
+  id: string;
+  name: string;
+  type: string;
+  blob: Blob;
+}
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -27,6 +35,9 @@ function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_SETTINGS)) {
         db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORE_AUDIO_FILES)) {
+        db.createObjectStore(STORE_AUDIO_FILES, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -124,5 +135,45 @@ export const db = {
 
   async saveSetting<T>(key: string, value: T): Promise<void> {
     await putInStore(STORE_SETTINGS, { key, value });
+  },
+
+  async saveAudioFiles(entries: Array<{ id: string; file: File }>): Promise<void> {
+    if (entries.length === 0) return;
+    try {
+      const items: CachedAudioFile[] = entries.map((e) => ({
+        id: e.id,
+        name: e.file.name,
+        type: e.file.type || 'audio/mpeg',
+        blob: e.file,
+      }));
+      await putManyInStore(STORE_AUDIO_FILES, items);
+    } catch {
+      // Gracefully ignore storage quota errors on very large libraries
+    }
+  },
+
+  async getAllAudioFiles(): Promise<Map<string, File>> {
+    try {
+      const rows = await getAllFromStore<CachedAudioFile>(STORE_AUDIO_FILES);
+      const map = new Map<string, File>();
+      for (const row of rows) {
+        const file =
+          row.blob instanceof File
+            ? row.blob
+            : new File([row.blob], row.name, { type: row.type || 'audio/mpeg' });
+        map.set(row.id, file);
+      }
+      return map;
+    } catch {
+      return new Map();
+    }
+  },
+
+  async deleteAudioFile(id: string): Promise<void> {
+    try {
+      await deleteFromStore(STORE_AUDIO_FILES, id);
+    } catch {
+      // Ignore delete errors
+    }
   },
 };

@@ -81,6 +81,7 @@ export function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showLoudnessSettings, setShowLoudnessSettings] = useState(false);
   const [keepScreenAwake, setKeepScreenAwake] = useState(false);
+  const [reauthDismissed, setReauthDismissed] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
@@ -166,8 +167,11 @@ export function App() {
   );
 
   const needsReauth = useMemo(
-    () => tracks.length > 0 && tracks.some((t) => !runtimeFiles.has(t.id)),
-    [tracks, runtimeFiles]
+    () =>
+      !reauthDismissed &&
+      displayedTracks.length > 0 &&
+      displayedTracks.some((t) => !runtimeFiles.has(t.id)),
+    [displayedTracks, runtimeFiles, reauthDismissed]
   );
 
   // Capture PWA install prompt & detect platform / standalone / orientation
@@ -210,23 +214,27 @@ export function App() {
     };
   }, []);
 
-  // Load persisted data from IndexedDB on startup
+  // Load persisted data & cached audio blobs from IndexedDB on startup
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [loadedTracks, loadedFolders, handles, savedMode] = await Promise.all([
+      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles] = await Promise.all([
         db.getAllTracks(),
         db.getAllFolders(),
         db.getDirectoryHandles(),
         db.getSetting<PlaybackMode>('playbackMode'),
+        db.getAllAudioFiles(),
       ]);
       if (!mounted) return;
       setTracks(loadedTracks);
       setFolders(loadedFolders);
       setSavedHandles(handles.map((h) => h.handle));
       if (savedMode) setPlaybackMode(savedMode);
+      if (cachedFiles.size > 0) {
+        setRuntimeFiles(cachedFiles);
+      }
 
-      // Try silent re-bind if permission was already granted
+      // Try silent re-bind if directory handle permission was already granted
       if (handles.length > 0) {
         const allScanned: ScannedAudioItem[] = [];
         for (const h of handles) {
@@ -243,8 +251,15 @@ export function App() {
             allScanned
           );
           setTracks(mergedTracks);
-          setRuntimeFiles(bound);
+          setRuntimeFiles((prev) => {
+            const next = new Map(prev);
+            for (const [k, v] of bound.entries()) next.set(k, v);
+            return next;
+          });
           await db.saveTracks(mergedTracks);
+          void db.saveAudioFiles(
+            Array.from(bound.entries()).map(([id, file]) => ({ id, file }))
+          );
         }
       }
     })();
@@ -268,6 +283,10 @@ export function App() {
         return next;
       });
       await db.saveTracks(mergedTracks);
+      void db.saveAudioFiles(
+        Array.from(newFiles.entries()).map(([id, file]) => ({ id, file }))
+      );
+      setReauthDismissed(false);
       setStatusMessage(`已掃描並連結 ${items.length} 首音頻檔案`);
 
       if (suggestedFolderName && items.length > 0) {
@@ -784,6 +803,7 @@ export function App() {
       setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
       for (const id of deletedIds) {
         await db.deleteTrack(id);
+        await db.deleteAudioFile(id);
       }
     }
     if (keptTracks.length > 0) {
@@ -1012,7 +1032,7 @@ export function App() {
               {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
             </span>
           </button>
-          <span className="brand-title">PulseDeck</span>
+          <span className="brand-title">Audio Play</span>
           <span className="brand-badge">PWA 本地音頻播放器</span>
         </div>
 
@@ -1082,13 +1102,22 @@ export function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <AlertTriangle size={22} />
             <span>
-              偵測到已保存的歌單與音量設定，請點擊「重新授權資料夾」以恢復本地音訊串流播放。
+              部分歌曲目前找不到本地音訊快取，請點擊「重新授權資料夾」或重新選擇音樂檔案以恢復播放。
             </span>
           </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={handleReauthorizeHandles}>
-            <RefreshCw size={17} />
-            重新授權資料夾
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleReauthorizeHandles}>
+              <RefreshCw size={17} />
+              重新授權資料夾
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setReauthDismissed(true)}
+            >
+              暫時關閉
+            </button>
+          </div>
         </div>
       )}
 

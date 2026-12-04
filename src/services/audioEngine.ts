@@ -152,7 +152,7 @@ class AudioEngine {
     if (!('mediaSession' in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
-      artist: 'PulseDeck 本地音樂',
+      artist: 'Audio Play 本地音樂',
       album,
     });
   }

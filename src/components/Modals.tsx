@@ -312,7 +312,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Smartphone size={22} color="var(--accent)" />
-            安裝 PulseDeck 到裝置桌面
+            安裝 Audio Play 到裝置桌面
           </h2>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={20} />
