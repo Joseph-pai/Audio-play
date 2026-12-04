@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileAudio,
   FolderOpen,
@@ -12,6 +14,7 @@ import {
   RotateCcw,
   Sliders,
   Smartphone,
+  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -76,6 +79,8 @@ export function App() {
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [showLoudnessSettings, setShowLoudnessSettings] = useState(false);
+  const [keepScreenAwake, setKeepScreenAwake] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
@@ -411,6 +416,10 @@ export function App() {
         : 1.0;
 
       try {
+        audioEngine.setMediaSessionMetadata(
+          track.customTitle ?? track.parsedTitle,
+          folder ? folder.name : '全部本地曲庫'
+        );
         await audioEngine.loadAndPlay(file, track.volumeGain, track.muted, playlistGain);
       } catch {
         setStatusMessage('播放失敗，請確認瀏覽器音效權限或音檔格式。');
@@ -472,7 +481,7 @@ export function App() {
     }
   }, [playTrack]);
 
-  // Wire audio engine callbacks
+  // Wire audio engine & Media Session callbacks
   useEffect(() => {
     audioEngine.setCallbacks({
       onTimeUpdate: (t, d) => {
@@ -491,7 +500,47 @@ export function App() {
       onPlayStateChange: (playing) => setIsPlaying(playing),
       onError: (msg) => setStatusMessage(msg),
     });
-  }, [playNext]);
+
+    audioEngine.setMediaSessionHandlers({
+      onPlay: () => void audioEngine.togglePlayPause(),
+      onPause: () => audioEngine.pause(),
+      onPrev: playPrev,
+      onNext: () => playNext(false),
+    });
+  }, [playNext, playPrev]);
+
+  // Screen Wake Lock when keepScreenAwake is enabled & playing
+  useEffect(() => {
+    if (!('wakeLock' in navigator)) return;
+    let sentinel: WakeLockSentinel | null = null;
+    let cancelled = false;
+
+    const acquire = async () => {
+      if (!keepScreenAwake || !isPlaying || document.visibilityState !== 'visible') return;
+      try {
+        sentinel = await navigator.wakeLock.request('screen');
+        if (cancelled && sentinel) {
+          await sentinel.release();
+        }
+      } catch {
+        // Wake lock request may fail on low battery or unsupported mode
+      }
+    };
+
+    void acquire();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
+      }
+    };
+  }, [keepScreenAwake, isPlaying]);
 
   // Update playlist gain whenever activeFolder or currentTrack changes
   useEffect(() => {
@@ -743,11 +792,11 @@ export function App() {
     setStatusMessage('已清除全部本地曲庫（已完整保留所有自建歌單與歌單內曲目）');
   };
 
-  // Analyze loudness of displayed tracks
+  // Analyze or re-analyze loudness of all available displayed tracks
   const handleAnalyzePlaylistLoudness = async () => {
-    const targets = displayedTracks.filter((t) => !t.analyzed && runtimeFiles.has(t.id));
+    const targets = displayedTracks.filter((t) => runtimeFiles.has(t.id));
     if (targets.length === 0) {
-      setStatusMessage('目前檢視的曲目皆已完成響度分析，或尚未授權本地檔案。');
+      setStatusMessage('目前檢視沒有可分析的已授權音頻檔案。');
       return;
     }
 
@@ -1116,13 +1165,25 @@ export function App() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleAnalyzePlaylistLoudness}
-                  disabled={isAnalyzing || displayedTracks.length === 0}
+                  className={`btn btn-sm ${showLoudnessSettings ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setShowLoudnessSettings((v) => !v)}
                 >
-                  <Activity size={18} />
-                  {isAnalyzing ? '響度分析中...' : '分析歌單響度'}
+                  <Sliders size={18} />
+                  <span>響度與音量設定</span>
+                  {showLoudnessSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
+
+                {'wakeLock' in navigator && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${keepScreenAwake ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setKeepScreenAwake((v) => !v)}
+                    title="播放時保持螢幕常亮，避免手機自動熄屏中斷播放"
+                  >
+                    <Sun size={18} />
+                    {keepScreenAwake ? '防熄屏：開' : '防熄屏：關'}
+                  </button>
+                )}
 
                 {!activeFolder && libraryTracks.length > 0 && (
                   <button
@@ -1137,54 +1198,68 @@ export function App() {
               </div>
             </div>
 
-            {activeFolder && (
+            {showLoudnessSettings && (
               <div className="loudness-bar">
-                <label
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    cursor: 'pointer',
-                    fontWeight: 700,
-                  }}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleAnalyzePlaylistLoudness}
+                  disabled={isAnalyzing || displayedTracks.length === 0}
                 >
-                  <input
-                    type="checkbox"
-                    checked={activeFolder.normalizeEnabled}
-                    onChange={() => handleFolderNormalizeToggle(activeFolder.id)}
-                    style={{ width: '20px', height: '20px', accentColor: 'var(--accent)' }}
-                  />
-                  <span>套用歌單平均音量平衡（防爆音限幅保護）</span>
-                </label>
+                  <Activity size={18} />
+                  {isAnalyzing ? '響度分析中...' : '分析 / 重新分析響度'}
+                </button>
 
-                <div className="track-volume-group">
-                  <Sliders size={18} color="var(--accent-indigo)" />
-                  <span style={{ fontWeight: 600 }}>歌單平均偏移</span>
-                  <input
-                    type="range"
-                    min={-12}
-                    max={12}
-                    step={0.5}
-                    value={activeFolder.volumeOffsetDb}
-                    onChange={(e) =>
-                      handleFolderOffsetChange(activeFolder.id, Number(e.target.value))
-                    }
-                    style={{ width: '130px' }}
-                  />
-                  <span style={{ minWidth: '58px', fontWeight: 700 }}>
-                    {activeFolder.volumeOffsetDb > 0 ? '+' : ''}
-                    {activeFolder.volumeOffsetDb} dB
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    style={{ padding: '4px' }}
-                    onClick={() => handleFolderOffsetChange(activeFolder.id, 0)}
-                    title="重設為 0 dB"
-                  >
-                    <RotateCcw size={16} />
-                  </button>
-                </div>
+                {activeFolder && (
+                  <>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={activeFolder.normalizeEnabled}
+                        onChange={() => handleFolderNormalizeToggle(activeFolder.id)}
+                        style={{ width: '20px', height: '20px', accentColor: 'var(--accent)' }}
+                      />
+                      <span>套用歌單平均音量平衡（防爆音限幅保護）</span>
+                    </label>
+
+                    <div className="track-volume-group">
+                      <Sliders size={18} color="var(--accent-indigo)" />
+                      <span style={{ fontWeight: 600 }}>歌單平均偏移</span>
+                      <input
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={0.5}
+                        value={activeFolder.volumeOffsetDb}
+                        onChange={(e) =>
+                          handleFolderOffsetChange(activeFolder.id, Number(e.target.value))
+                        }
+                        style={{ width: '130px' }}
+                      />
+                      <span style={{ minWidth: '58px', fontWeight: 700 }}>
+                        {activeFolder.volumeOffsetDb > 0 ? '+' : ''}
+                        {activeFolder.volumeOffsetDb} dB
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ padding: '4px' }}
+                        onClick={() => handleFolderOffsetChange(activeFolder.id, 0)}
+                        title="重設為 0 dB"
+                      >
+                        <RotateCcw size={16} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

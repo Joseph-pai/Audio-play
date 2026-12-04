@@ -29,23 +29,43 @@ class AudioEngine {
     this.audio.setAttribute('playsinline', 'true');
 
     this.audio.addEventListener('timeupdate', () => {
-      this.callbacks.onTimeUpdate?.(this.audio.currentTime || 0, this.audio.duration || 0);
+      const cur = this.audio.currentTime || 0;
+      const dur = this.audio.duration || 0;
+      this.callbacks.onTimeUpdate?.(cur, dur);
+      this.updateMediaSessionPosition(cur, dur);
     });
     this.audio.addEventListener('loadedmetadata', () => {
-      this.callbacks.onTimeUpdate?.(this.audio.currentTime || 0, this.audio.duration || 0);
+      const cur = this.audio.currentTime || 0;
+      const dur = this.audio.duration || 0;
+      this.callbacks.onTimeUpdate?.(cur, dur);
+      this.updateMediaSessionPosition(cur, dur);
     });
     this.audio.addEventListener('ended', () => {
       this.callbacks.onEnded?.();
     });
     this.audio.addEventListener('play', () => {
       this.callbacks.onPlayStateChange?.(true);
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing';
+      }
     });
     this.audio.addEventListener('pause', () => {
       this.callbacks.onPlayStateChange?.(false);
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'paused';
+      }
     });
     this.audio.addEventListener('error', () => {
       this.callbacks.onError?.('無法解碼或播放此音頻檔案，請確認格式或重新授權資料夾。');
     });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.ctx && this.ctx.state === 'suspended' && !this.audio.paused) {
+          void this.ctx.resume().catch(() => {});
+        }
+      });
+    }
   }
 
   public setCallbacks(callbacks: AudioEngineCallbacks): void {
@@ -111,7 +131,7 @@ class AudioEngine {
     this.setPlaylistGain(playlistGain);
 
     if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+      await this.ctx.resume().catch(() => {});
     }
     await this.audio.play();
   }
@@ -120,11 +140,57 @@ class AudioEngine {
     this.ensureGraph();
     if (this.audio.paused) {
       if (this.ctx && this.ctx.state === 'suspended') {
-        await this.ctx.resume();
+        await this.ctx.resume().catch(() => {});
       }
       await this.audio.play();
     } else {
       this.audio.pause();
+    }
+  }
+
+  public setMediaSessionMetadata(title: string, album: string): void {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title,
+      artist: 'PulseDeck 本地音樂',
+      album,
+    });
+  }
+
+  public setMediaSessionHandlers(handlers: {
+    onPlay: () => void;
+    onPause: () => void;
+    onPrev: () => void;
+    onNext: () => void;
+  }): void {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    ms.setActionHandler('play', handlers.onPlay);
+    ms.setActionHandler('pause', handlers.onPause);
+    ms.setActionHandler('previoustrack', handlers.onPrev);
+    ms.setActionHandler('nexttrack', handlers.onNext);
+    try {
+      ms.setActionHandler('seekto', (details) => {
+        if (typeof details.seekTime === 'number') {
+          this.seek(details.seekTime);
+        }
+      });
+    } catch {
+      // seekto may not be supported in all browsers
+    }
+  }
+
+  private updateMediaSessionPosition(currentTime: number, duration: number): void {
+    if (!('mediaSession' in navigator) || !('setPositionState' in navigator.mediaSession)) return;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: this.audio.playbackRate || 1,
+        position: Math.min(currentTime, duration),
+      });
+    } catch {
+      // Ignore invalid position state
     }
   }
 
