@@ -750,30 +750,66 @@ export function App() {
       setStatusMessage('目前檢視的曲目皆已完成響度分析，或尚未授權本地檔案。');
       return;
     }
+
+    // Create and unlock a single shared AudioContext within the user gesture (critical for iOS Safari)
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const sharedCtx = new AudioCtx();
+    if (sharedCtx.state === 'suspended') {
+      await sharedCtx.resume().catch(() => {});
+    }
+
     setIsAnalyzing(true);
     let done = 0;
-    for (const track of targets) {
-      const file = runtimeFiles.get(track.id);
-      if (!file) continue;
-      try {
-        const res = await analyzeTrackLoudness(file);
-        const updated: Track = {
-          ...track,
-          loudnessDb: res.loudnessDb,
-          peakDb: res.peakDb,
-          duration: track.duration ?? res.duration,
-          analyzed: true,
-        };
-        setTracks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-        await db.saveTrack(updated);
-        done++;
-        setStatusMessage(`響度分析中... (${done}/${targets.length})`);
-      } catch {
-        // Skip unreadable audio
+    let failed = 0;
+
+    try {
+      for (const track of targets) {
+        const file = runtimeFilesRef.current.get(track.id);
+        if (!file) continue;
+        try {
+          const res = await analyzeTrackLoudness(file, sharedCtx);
+          const latest = tracksRef.current.find((t) => t.id === track.id) ?? track;
+          const updated: Track = {
+            ...latest,
+            loudnessDb: res.loudnessDb,
+            peakDb: res.peakDb,
+            duration: latest.duration ?? res.duration,
+            analyzed: true,
+          };
+          setTracks((prev) =>
+            prev.map((t) =>
+              t.id === track.id
+                ? {
+                    ...t,
+                    loudnessDb: res.loudnessDb,
+                    peakDb: res.peakDb,
+                    duration: t.duration ?? res.duration,
+                    analyzed: true,
+                  }
+                : t
+            )
+          );
+          await db.saveTrack(updated);
+          done++;
+          setStatusMessage(`響度分析中... (${done}/${targets.length})`);
+        } catch {
+          failed++;
+        }
       }
+    } finally {
+      await sharedCtx.close().catch(() => {});
+      setIsAnalyzing(false);
     }
-    setIsAnalyzing(false);
-    setStatusMessage(`已完成 ${done} 首曲目的響度與平均音量基準分析`);
+
+    if (failed > 0) {
+      setStatusMessage(
+        `已完成 ${done} 首曲目響度分析，另有 ${failed} 首無法解碼（可能為瀏覽器不支援該音訊編碼）`
+      );
+    } else {
+      setStatusMessage(`已完成 ${done} 首曲目的響度與平均音量基準分析`);
+    }
   };
 
   // JSON Export / Import

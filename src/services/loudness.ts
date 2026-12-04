@@ -21,9 +21,15 @@ export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
-export async function analyzeTrackLoudness(file: File): Promise<LoudnessAnalysisResult> {
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new AudioCtx();
+export async function analyzeTrackLoudness(
+  file: File,
+  sharedCtx?: AudioContext
+): Promise<LoudnessAnalysisResult> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = sharedCtx ?? new AudioCtx();
+  const shouldClose = !sharedCtx;
   try {
     const arrayBuffer = await file.arrayBuffer();
     const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
@@ -56,7 +62,9 @@ export async function analyzeTrackLoudness(file: File): Promise<LoudnessAnalysis
       duration: audioBuffer.duration,
     };
   } finally {
-    await ctx.close().catch(() => {});
+    if (shouldClose) {
+      await ctx.close().catch(() => {});
+    }
   }
 }
 
