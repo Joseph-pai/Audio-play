@@ -1,0 +1,318 @@
+import React, { useMemo } from 'react';
+import {
+  CheckSquare,
+  FolderInput,
+  Music,
+  Pause,
+  Pencil,
+  Play,
+  RotateCcw,
+  Search,
+  Square,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { PlaylistFolder, Track } from '../types';
+
+interface TrackListProps {
+  tracks: Track[];
+  runtimeFiles: Map<string, File>;
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  isFolderView: boolean;
+  activeFolder: PlaylistFolder | null;
+  searchQuery: string;
+  selectedIds: Set<string>;
+  onSearchChange: (q: string) => void;
+  onToggleSelect: (id: string) => void;
+  onSelectAll: (visibleIds: string[]) => void;
+  onClearSelection: () => void;
+  onPlayTrack: (track: Track) => void;
+  onRenameTrack: (track: Track) => void;
+  onTrackVolumeChange: (trackId: string, volumeGain: number) => void;
+  onToggleTrackMute: (trackId: string) => void;
+  onResetTrackVolume: (trackId: string) => void;
+  onOpenAssignModal: (trackIds: string[]) => void;
+  onRemoveFromFolder: (trackIds: string[]) => void;
+}
+
+function formatDuration(sec: number | null): string {
+  if (!sec || !Number.isFinite(sec)) return '--:--';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+export const TrackList: React.FC<TrackListProps> = ({
+  tracks,
+  runtimeFiles,
+  currentTrackId,
+  isPlaying,
+  isFolderView,
+  searchQuery,
+  selectedIds,
+  onSearchChange,
+  onToggleSelect,
+  onSelectAll,
+  onClearSelection,
+  onPlayTrack,
+  onRenameTrack,
+  onTrackVolumeChange,
+  onToggleTrackMute,
+  onResetTrackVolume,
+  onOpenAssignModal,
+  onRemoveFromFolder,
+}) => {
+  const filteredTracks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tracks;
+    return tracks.filter((t) => {
+      const display = (t.customTitle ?? t.parsedTitle).toLowerCase();
+      return (
+        display.includes(q) ||
+        t.originalName.toLowerCase().includes(q) ||
+        t.relativePath.toLowerCase().includes(q)
+      );
+    });
+  }, [tracks, searchQuery]);
+
+  const visibleIds = useMemo(() => filteredTracks.map((t) => t.id), [filteredTracks]);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+
+  return (
+    <>
+      <div className="tracks-toolbar">
+        <div className="search-box">
+          <Search size={20} color="var(--text-muted)" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="搜尋歌名、原始檔名或路徑..."
+            aria-label="搜尋曲目"
+          />
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() =>
+              allVisibleSelected ? onClearSelection() : onSelectAll(visibleIds)
+            }
+            disabled={visibleIds.length === 0}
+          >
+            {allVisibleSelected ? <CheckSquare size={18} /> : <Square size={18} />}
+            {allVisibleSelected ? '取消全選' : '全選曲目'}
+          </button>
+
+          {selectedIds.size > 0 && (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onOpenAssignModal(Array.from(selectedIds))}
+              >
+                <FolderInput size={18} />
+                歸類至歌單 ({selectedIds.size})
+              </button>
+
+              {isFolderView && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => onRemoveFromFolder(Array.from(selectedIds))}
+                >
+                  <Trash2 size={18} />
+                  從歌單移除
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="track-list">
+        {filteredTracks.length === 0 ? (
+          <div
+            style={{
+              margin: '40px auto',
+              maxWidth: '480px',
+              textAlign: 'center',
+              padding: '32px 24px',
+              background: 'var(--bg-secondary)',
+              borderRadius: '18px',
+              border: '1px dashed var(--border-strong)',
+            }}
+          >
+            <Music size={48} color="var(--accent)" style={{ marginBottom: '12px' }} />
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.35rem' }}>
+              {tracks.length === 0 ? '尚未有音樂曲目' : '找不到符合的曲目'}
+            </h3>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              {tracks.length === 0
+                ? isFolderView
+                  ? '此歌單文件夾目前為空，請切換至「全部本地曲庫」勾選歌曲並歸類至此歌單。'
+                  : '請點擊右上角「選擇本地資料夾」匯入電腦或手機中的音樂檔案。'
+                : '請嘗試更換搜尋關鍵字。'}
+            </p>
+          </div>
+        ) : (
+          filteredTracks.map((track) => {
+            const isCurrent = track.id === currentTrackId;
+            const isAvailable = runtimeFiles.has(track.id);
+            const isSelected = selectedIds.has(track.id);
+            const displayTitle = track.customTitle ?? track.parsedTitle;
+            const volPct = Math.round(track.volumeGain * 100);
+
+            return (
+              <div
+                key={track.id}
+                className={`track-row ${isCurrent ? 'playing' : ''} ${
+                  !isAvailable ? 'unavailable' : ''
+                }`}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ padding: '6px', borderRadius: '8px' }}
+                    onClick={() => onToggleSelect(track.id)}
+                    aria-label={`選取 ${displayTitle}`}
+                  >
+                    {isSelected ? (
+                      <CheckSquare size={22} color="var(--accent)" />
+                    ) : (
+                      <Square size={22} color="var(--text-muted)" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`btn btn-icon ${isCurrent ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => onPlayTrack(track)}
+                    disabled={!isAvailable}
+                    title={isAvailable ? '播放 / 暫停' : '請先重新授權或選擇本地資料夾'}
+                  >
+                    {isCurrent && isPlaying ? <Pause size={20} /> : <Play size={20} />}
+                  </button>
+                </div>
+
+                <div className="track-info">
+                  <div
+                    className="track-title"
+                    onClick={() => isAvailable && onPlayTrack(track)}
+                    style={{ cursor: isAvailable ? 'pointer' : 'default' }}
+                  >
+                    {displayTitle}
+                  </div>
+                  <div className="track-sub">
+                    <span>{formatDuration(track.duration)}</span>
+                    <span>•</span>
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        maxWidth: '280px',
+                      }}
+                      title={track.relativePath || track.originalName}
+                    >
+                      {track.customTitle ? `原檔名: ${track.originalName}` : track.relativePath}
+                    </span>
+                    {track.analyzed && track.loudnessDb !== null && (
+                      <>
+                        <span>•</span>
+                        <span style={{ color: 'var(--success)' }}>
+                          響度 {track.loudnessDb.toFixed(1)} dBFS
+                        </span>
+                      </>
+                    )}
+                    {!isAvailable && (
+                      <span style={{ color: 'var(--warning)', fontWeight: 700 }}>
+                        需重新授權資料夾
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="track-controls">
+                  {/* Single Track Independent Volume Control */}
+                  <div className="track-volume-group" title="單曲獨立音量增益">
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ padding: '4px', borderRadius: '6px' }}
+                      onClick={() => onToggleTrackMute(track.id)}
+                      aria-label="單曲靜音"
+                    >
+                      {track.muted || track.volumeGain === 0 ? (
+                        <VolumeX size={18} color="var(--danger)" />
+                      ) : (
+                        <Volume2 size={18} color="var(--accent)" />
+                      )}
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={200}
+                      step={1}
+                      value={track.muted ? 0 : volPct}
+                      onChange={(e) =>
+                        onTrackVolumeChange(track.id, Number(e.target.value) / 100)
+                      }
+                      style={{ width: '96px' }}
+                      aria-label={`${displayTitle} 單曲音量`}
+                    />
+                    <span
+                      style={{
+                        minWidth: '46px',
+                        textAlign: 'right',
+                        fontSize: '0.9rem',
+                        fontWeight: 700,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {track.muted ? '靜音' : `${volPct}%`}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ padding: '4px', borderRadius: '6px' }}
+                      onClick={() => onResetTrackVolume(track.id)}
+                      title="重設為 100%"
+                    >
+                      <RotateCcw size={15} />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onRenameTrack(track)}
+                    title="編輯顯示歌名"
+                  >
+                    <Pencil size={16} />
+                    改名
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onOpenAssignModal([track.id])}
+                    title="歸類到歌單文件夾"
+                  >
+                    <FolderInput size={16} />
+                    歸類
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </>
+  );
+};

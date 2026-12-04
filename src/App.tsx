@@ -1,0 +1,985 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Download,
+  FolderOpen,
+  Menu,
+  RefreshCw,
+  RotateCcw,
+  Sliders,
+  Upload,
+} from 'lucide-react';
+import {
+  ALL_LIBRARY_ID,
+  type BackupData,
+  type PlaybackMode,
+  type PlaylistFolder,
+  type Track,
+} from './types';
+import { db } from './services/db';
+import {
+  mergeScannedTracks,
+  pickAndScanDirectory,
+  scanExistingDirectoryHandle,
+  scanFileList,
+  supportsDirectoryPicker,
+  type ScannedAudioItem,
+} from './services/fileScanner';
+import { audioEngine } from './services/audioEngine';
+import {
+  analyzeTrackLoudness,
+  computePlaylistGainMultiplier,
+  getPlaylistAverageLoudnessDb,
+} from './services/loudness';
+import { FolderSidebar } from './components/FolderSidebar';
+import { TrackList } from './components/TrackList';
+import { PlayerBar } from './components/PlayerBar';
+import {
+  AssignFoldersModal,
+  FolderModal,
+  RenameTrackModal,
+} from './components/Modals';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export function App() {
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [folders, setFolders] = useState<PlaylistFolder[]>([]);
+  const [runtimeFiles, setRuntimeFiles] = useState<Map<string, File>>(new Map());
+  const [savedHandles, setSavedHandles] = useState<FileSystemDirectoryHandle[]>([]);
+
+  const [selectedFolderId, setSelectedFolderId] = useState<string>(ALL_LIBRARY_ID);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('sequence');
+
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  // Modals
+  const [folderModal, setFolderModal] = useState<{
+    open: boolean;
+    mode: 'create' | 'rename';
+    initialName: string;
+    parentId: string | null;
+    editingFolderId?: string;
+  }>({ open: false, mode: 'create', initialName: '', parentId: null });
+
+  const [renamingTrack, setRenamingTrack] = useState<Track | null>(null);
+  const [assignModalTrackIds, setAssignModalTrackIds] = useState<string[] | null>(null);
+
+  const dirInputRef = useRef<HTMLInputElement | null>(null);
+  const importJsonRef = useRef<HTMLInputElement | null>(null);
+
+  // Refs for latest state in audio callbacks
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
+  const foldersRef = useRef(folders);
+  foldersRef.current = folders;
+  const runtimeFilesRef = useRef(runtimeFiles);
+  runtimeFilesRef.current = runtimeFiles;
+  const currentTrackIdRef = useRef(currentTrackId);
+  currentTrackIdRef.current = currentTrackId;
+  const selectedFolderIdRef = useRef(selectedFolderId);
+  selectedFolderIdRef.current = selectedFolderId;
+  const playbackModeRef = useRef(playbackMode);
+  playbackModeRef.current = playbackMode;
+
+  const activeFolder = useMemo(
+    () => folders.find((f) => f.id === selectedFolderId) ?? null,
+    [folders, selectedFolderId]
+  );
+
+  const displayedTracks = useMemo(() => {
+    if (selectedFolderId === ALL_LIBRARY_ID) return tracks;
+    if (!activeFolder) return tracks;
+    const setIds = new Set(activeFolder.trackIds);
+    return tracks.filter((t) => setIds.has(t.id));
+  }, [tracks, selectedFolderId, activeFolder]);
+
+  const displayedTracksRef = useRef(displayedTracks);
+  displayedTracksRef.current = displayedTracks;
+
+  const currentTrack = useMemo(
+    () => tracks.find((t) => t.id === currentTrackId) ?? null,
+    [tracks, currentTrackId]
+  );
+
+  const needsReauth = useMemo(
+    () => tracks.length > 0 && tracks.some((t) => !runtimeFiles.has(t.id)),
+    [tracks, runtimeFiles]
+  );
+
+  // Capture PWA install prompt
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  // Load persisted data from IndexedDB on startup
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const [loadedTracks, loadedFolders, handles, savedMode] = await Promise.all([
+        db.getAllTracks(),
+        db.getAllFolders(),
+        db.getDirectoryHandles(),
+        db.getSetting<PlaybackMode>('playbackMode'),
+      ]);
+      if (!mounted) return;
+      setTracks(loadedTracks);
+      setFolders(loadedFolders);
+      setSavedHandles(handles.map((h) => h.handle));
+      if (savedMode) setPlaybackMode(savedMode);
+
+      // Try silent re-bind if permission was already granted
+      if (handles.length > 0) {
+        const allScanned: ScannedAudioItem[] = [];
+        for (const h of handles) {
+          try {
+            const res = await scanExistingDirectoryHandle(h.handle, false);
+            if (res.granted) allScanned.push(...res.items);
+          } catch {
+            // Ignore silent permission check errors
+          }
+        }
+        if (allScanned.length > 0 && mounted) {
+          const { mergedTracks, runtimeFiles: bound } = mergeScannedTracks(
+            loadedTracks,
+            allScanned
+          );
+          setTracks(mergedTracks);
+          setRuntimeFiles(bound);
+          await db.saveTracks(mergedTracks);
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const applyScannedItems = useCallback(
+    async (items: ScannedAudioItem[]) => {
+      const { mergedTracks, runtimeFiles: newFiles } = mergeScannedTracks(
+        tracksRef.current,
+        items
+      );
+      setTracks(mergedTracks);
+      setRuntimeFiles((prev) => {
+        const next = new Map(prev);
+        for (const [k, v] of newFiles.entries()) {
+          next.set(k, v);
+        }
+        return next;
+      });
+      await db.saveTracks(mergedTracks);
+      setStatusMessage(`已掃描並連結 ${items.length} 首音頻檔案`);
+    },
+    []
+  );
+
+  const handlePickFolder = async () => {
+    if (supportsDirectoryPicker()) {
+      try {
+        const { rootHandle, items } = await pickAndScanDirectory();
+        await db.saveDirectoryHandle(`dir::${rootHandle.name}`, rootHandle);
+        setSavedHandles((prev) => {
+          const filtered = prev.filter((h) => h.name !== rootHandle.name);
+          return [...filtered, rootHandle];
+        });
+        await applyScannedItems(items);
+        return;
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+        // Fallback to input element if showDirectoryPicker fails
+      }
+    }
+    dirInputRef.current?.click();
+  };
+
+  const handleReauthorizeHandles = async () => {
+    if (savedHandles.length === 0) {
+      await handlePickFolder();
+      return;
+    }
+    const collected: ScannedAudioItem[] = [];
+    for (const h of savedHandles) {
+      try {
+        const res = await scanExistingDirectoryHandle(h, true);
+        if (res.granted) collected.push(...res.items);
+      } catch {
+        // Ignore individual handle failure
+      }
+    }
+    if (collected.length > 0) {
+      await applyScannedItems(collected);
+    } else {
+      await handlePickFolder();
+    }
+  };
+
+  const handleFallbackFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const items = scanFileList(fileList);
+    await applyScannedItems(items);
+    e.target.value = '';
+  };
+
+  // Compute active playlist gain multiplier whenever folder settings or current track changes
+  const syncPlaylistGain = useCallback(
+    (track: Track | null, folderId: string) => {
+      const folder = foldersRef.current.find((f) => f.id === folderId) ?? null;
+      if (!folder) {
+        audioEngine.setPlaylistGain(1.0);
+        return;
+      }
+      const setIds = new Set(folder.trackIds);
+      const folderTracks = tracksRef.current.filter((t) => setIds.has(t.id));
+      const gain = computePlaylistGainMultiplier(
+        track,
+        folderTracks,
+        folder.normalizeEnabled,
+        folder.volumeOffsetDb
+      );
+      audioEngine.setPlaylistGain(gain);
+    },
+    []
+  );
+
+  const playTrack = useCallback(
+    async (track: Track) => {
+      if (currentTrackIdRef.current === track.id) {
+        await audioEngine.togglePlayPause();
+        return;
+      }
+      const file = runtimeFilesRef.current.get(track.id);
+      if (!file) {
+        setStatusMessage('找不到本地檔案授權，請點擊上方「重新授權資料夾」。');
+        return;
+      }
+      setCurrentTrackId(track.id);
+      const folder = foldersRef.current.find((f) => f.id === selectedFolderIdRef.current) ?? null;
+      const folderTracks = folder
+        ? tracksRef.current.filter((t) => folder.trackIds.includes(t.id))
+        : tracksRef.current;
+      const playlistGain = folder
+        ? computePlaylistGainMultiplier(
+            track,
+            folderTracks,
+            folder.normalizeEnabled,
+            folder.volumeOffsetDb
+          )
+        : 1.0;
+
+      try {
+        await audioEngine.loadAndPlay(file, track.volumeGain, track.muted, playlistGain);
+      } catch {
+        setStatusMessage('播放失敗，請確認瀏覽器音效權限或音檔格式。');
+      }
+    },
+    []
+  );
+
+  const playNext = useCallback(
+    (autoFromEnd = false) => {
+      const list = displayedTracksRef.current.filter((t) =>
+        runtimeFilesRef.current.has(t.id)
+      );
+      if (list.length === 0) return;
+
+      const curIdx = list.findIndex((t) => t.id === currentTrackIdRef.current);
+      const mode = playbackModeRef.current;
+
+      if (autoFromEnd && mode === 'repeat-one' && curIdx !== -1) {
+        audioEngine.seek(0);
+        void audioEngine.togglePlayPause();
+        return;
+      }
+
+      let nextIdx = 0;
+      if (mode === 'shuffle' && list.length > 1) {
+        do {
+          nextIdx = Math.floor(Math.random() * list.length);
+        } while (nextIdx === curIdx);
+      } else {
+        nextIdx = curIdx === -1 ? 0 : (curIdx + 1) % list.length;
+      }
+
+      const nextTrack = list[nextIdx];
+      if (nextTrack) {
+        // Force fresh load even if same track in repeat-one
+        currentTrackIdRef.current = null;
+        void playTrack(nextTrack);
+      }
+    },
+    [playTrack]
+  );
+
+  const playPrev = useCallback(() => {
+    const list = displayedTracksRef.current.filter((t) =>
+      runtimeFilesRef.current.has(t.id)
+    );
+    if (list.length === 0) return;
+    const curIdx = list.findIndex((t) => t.id === currentTrackIdRef.current);
+    const prevIdx = curIdx <= 0 ? list.length - 1 : curIdx - 1;
+    const prevTrack = list[prevIdx];
+    if (prevTrack) {
+      currentTrackIdRef.current = null;
+      void playTrack(prevTrack);
+    }
+  }, [playTrack]);
+
+  // Wire audio engine callbacks
+  useEffect(() => {
+    audioEngine.setCallbacks({
+      onTimeUpdate: (t, d) => {
+        setCurrentTime(t);
+        setDuration(d);
+        if (d > 0 && currentTrackIdRef.current) {
+          const target = tracksRef.current.find((tr) => tr.id === currentTrackIdRef.current);
+          if (target && !target.duration) {
+            const updated = { ...target, duration: d };
+            setTracks((prev) => prev.map((x) => (x.id === target.id ? updated : x)));
+            void db.saveTrack(updated);
+          }
+        }
+      },
+      onEnded: () => playNext(true),
+      onPlayStateChange: (playing) => setIsPlaying(playing),
+      onError: (msg) => setStatusMessage(msg),
+    });
+  }, [playNext]);
+
+  // Update playlist gain whenever activeFolder or currentTrack changes
+  useEffect(() => {
+    syncPlaylistGain(currentTrack, selectedFolderId);
+  }, [currentTrack, selectedFolderId, folders, syncPlaylistGain]);
+
+  // Track volume & mute handlers
+  const handleTrackVolumeChange = (trackId: string, volumeGain: number) => {
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, volumeGain, muted: volumeGain === 0 ? true : false };
+        void db.saveTrack(updated);
+        if (currentTrackId === trackId) {
+          audioEngine.setTrackVolume(updated.volumeGain, updated.muted);
+        }
+        return updated;
+      })
+    );
+  };
+
+  const handleToggleTrackMute = (trackId: string) => {
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, muted: !t.muted };
+        void db.saveTrack(updated);
+        if (currentTrackId === trackId) {
+          audioEngine.setTrackVolume(updated.volumeGain, updated.muted);
+        }
+        return updated;
+      })
+    );
+  };
+
+  const handleResetTrackVolume = (trackId: string) => {
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, volumeGain: 1.0, muted: false };
+        void db.saveTrack(updated);
+        if (currentTrackId === trackId) {
+          audioEngine.setTrackVolume(1.0, false);
+        }
+        return updated;
+      })
+    );
+  };
+
+  const handleRenameTrack = (trackId: string, customTitle: string | null) => {
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, customTitle };
+        void db.saveTrack(updated);
+        return updated;
+      })
+    );
+  };
+
+  // Folder CRUD
+  const handleSubmitFolderModal = async (name: string, parentId: string | null) => {
+    if (folderModal.mode === 'create') {
+      const now = Date.now();
+      const newFolder: PlaylistFolder = {
+        id: `folder::${now}::${Math.random().toString(36).slice(2, 7)}`,
+        name,
+        parentId,
+        trackIds: [],
+        normalizeEnabled: true,
+        volumeOffsetDb: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setFolders((prev) => [...prev, newFolder]);
+      await db.saveFolder(newFolder);
+      setSelectedFolderId(newFolder.id);
+    } else if (folderModal.editingFolderId) {
+      setFolders((prev) =>
+        prev.map((f) => {
+          if (f.id !== folderModal.editingFolderId) return f;
+          const updated = { ...f, name, updatedAt: Date.now() };
+          void db.saveFolder(updated);
+          return updated;
+        })
+      );
+    }
+    setFolderModal((s) => ({ ...s, open: false }));
+  };
+
+  const handleDeleteFolder = async (folder: PlaylistFolder) => {
+    const toDelete = new Set<string>([folder.id]);
+    // Also collect nested descendants
+    let added = true;
+    while (added) {
+      added = false;
+      for (const f of folders) {
+        if (f.parentId && toDelete.has(f.parentId) && !toDelete.has(f.id)) {
+          toDelete.add(f.id);
+          added = true;
+        }
+      }
+    }
+    setFolders((prev) => prev.filter((f) => !toDelete.has(f.id)));
+    for (const id of toDelete) {
+      await db.deleteFolder(id);
+    }
+    if (toDelete.has(selectedFolderId)) {
+      setSelectedFolderId(ALL_LIBRARY_ID);
+    }
+  };
+
+  const handleAssignToFolders = async (trackIds: string[], targetFolderIds: string[]) => {
+    const targetSet = new Set(targetFolderIds);
+    const trackSet = new Set(trackIds);
+
+    const updatedFolders = folders.map((folder) => {
+      if (trackIds.length === 1) {
+        // Single-track mode: exact membership sync
+        const hasTrack = folder.trackIds.includes(trackIds[0]);
+        if (targetSet.has(folder.id) && !hasTrack) {
+          return { ...folder, trackIds: [...folder.trackIds, trackIds[0]], updatedAt: Date.now() };
+        }
+        if (!targetSet.has(folder.id) && hasTrack) {
+          return {
+            ...folder,
+            trackIds: folder.trackIds.filter((id) => id !== trackIds[0]),
+            updatedAt: Date.now(),
+          };
+        }
+        return folder;
+      } else {
+        // Batch mode: add selected tracks into checked folders
+        if (!targetSet.has(folder.id)) return folder;
+        const merged = Array.from(new Set([...folder.trackIds, ...trackSet]));
+        return { ...folder, trackIds: merged, updatedAt: Date.now() };
+      }
+    });
+
+    setFolders(updatedFolders);
+    await db.saveFolders(updatedFolders);
+    setSelectedIds(new Set());
+  };
+
+  const handleRemoveFromActiveFolder = async (trackIds: string[]) => {
+    if (!activeFolder) return;
+    const removeSet = new Set(trackIds);
+    const updated: PlaylistFolder = {
+      ...activeFolder,
+      trackIds: activeFolder.trackIds.filter((id) => !removeSet.has(id)),
+      updatedAt: Date.now(),
+    };
+    setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    await db.saveFolder(updated);
+    setSelectedIds(new Set());
+  };
+
+  const handleFolderNormalizeToggle = async (folderId: string) => {
+    setFolders((prev) =>
+      prev.map((f) => {
+        if (f.id !== folderId) return f;
+        const updated = { ...f, normalizeEnabled: !f.normalizeEnabled, updatedAt: Date.now() };
+        void db.saveFolder(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleFolderOffsetChange = async (folderId: string, offsetDb: number) => {
+    setFolders((prev) =>
+      prev.map((f) => {
+        if (f.id !== folderId) return f;
+        const updated = { ...f, volumeOffsetDb: offsetDb, updatedAt: Date.now() };
+        void db.saveFolder(updated);
+        return updated;
+      })
+    );
+  };
+
+  // Analyze loudness of displayed tracks
+  const handleAnalyzePlaylistLoudness = async () => {
+    const targets = displayedTracks.filter((t) => !t.analyzed && runtimeFiles.has(t.id));
+    if (targets.length === 0) {
+      setStatusMessage('目前檢視的曲目皆已完成響度分析，或尚未授權本地檔案。');
+      return;
+    }
+    setIsAnalyzing(true);
+    let done = 0;
+    for (const track of targets) {
+      const file = runtimeFiles.get(track.id);
+      if (!file) continue;
+      try {
+        const res = await analyzeTrackLoudness(file);
+        const updated: Track = {
+          ...track,
+          loudnessDb: res.loudnessDb,
+          peakDb: res.peakDb,
+          duration: track.duration ?? res.duration,
+          analyzed: true,
+        };
+        setTracks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+        await db.saveTrack(updated);
+        done++;
+        setStatusMessage(`響度分析中... (${done}/${targets.length})`);
+      } catch {
+        // Skip unreadable audio
+      }
+    }
+    setIsAnalyzing(false);
+    setStatusMessage(`已完成 ${done} 首曲目的響度與平均音量基準分析`);
+  };
+
+  // JSON Export / Import
+  const handleExportBackup = () => {
+    const data: BackupData = {
+      version: 1,
+      app: 'PulseDeck',
+      exportedAt: new Date().toISOString(),
+      tracks: tracks.map((t) => ({
+        id: t.id,
+        originalName: t.originalName,
+        relativePath: t.relativePath,
+        size: t.size,
+        customTitle: t.customTitle,
+        volumeGain: t.volumeGain,
+        muted: t.muted,
+        loudnessDb: t.loudnessDb,
+        peakDb: t.peakDb,
+      })),
+      folders,
+    };
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pulsedeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatusMessage('已匯出歌單與音量設定備份 (JSON)');
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as BackupData;
+      if (!parsed || !Array.isArray(parsed.folders) || !Array.isArray(parsed.tracks)) {
+        throw new Error('無效的備份格式');
+      }
+
+      const byId = new Map(tracks.map((t) => [t.id, t]));
+      for (const bt of parsed.tracks) {
+        const existing = byId.get(bt.id);
+        if (existing) {
+          byId.set(bt.id, {
+            ...existing,
+            customTitle: bt.customTitle,
+            volumeGain: bt.volumeGain,
+            muted: bt.muted,
+            loudnessDb: bt.loudnessDb ?? existing.loudnessDb,
+            peakDb: bt.peakDb ?? existing.peakDb,
+            analyzed: bt.loudnessDb !== null && bt.loudnessDb !== undefined,
+          });
+        } else {
+          byId.set(bt.id, {
+            id: bt.id,
+            originalName: bt.originalName,
+            parsedTitle: bt.originalName.replace(/\.[^/.]+$/, ''),
+            customTitle: bt.customTitle,
+            relativePath: bt.relativePath,
+            size: bt.size,
+            mimeType: 'audio/mpeg',
+            duration: null,
+            volumeGain: bt.volumeGain ?? 1.0,
+            muted: bt.muted ?? false,
+            loudnessDb: bt.loudnessDb ?? null,
+            peakDb: bt.peakDb ?? null,
+            analyzed: bt.loudnessDb !== null && bt.loudnessDb !== undefined,
+            addedAt: Date.now(),
+          });
+        }
+      }
+
+      const nextTracks = Array.from(byId.values());
+      setTracks(nextTracks);
+      setFolders(parsed.folders);
+      await db.saveTracks(nextTracks);
+      await db.saveFolders(parsed.folders);
+      setStatusMessage('已成功還原 JSON 歌單與音量設定！');
+    } catch {
+      setStatusMessage('匯入失敗：請確認選擇的是有效的 PulseDeck JSON 備份檔。');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const cyclePlaybackMode = () => {
+    const order: PlaybackMode[] = ['sequence', 'repeat-one', 'shuffle'];
+    const next = order[(order.indexOf(playbackMode) + 1) % order.length];
+    setPlaybackMode(next);
+    void db.saveSetting('playbackMode', next);
+  };
+
+  const avgLoudnessDb = useMemo(
+    () => (activeFolder ? getPlaylistAverageLoudnessDb(displayedTracks) : null),
+    [activeFolder, displayedTracks]
+  );
+
+  return (
+    <div className="app-shell">
+      {/* Hidden Fallback Inputs */}
+      <input
+        ref={dirInputRef}
+        type="file"
+        multiple
+        accept="audio/*"
+        // @ts-expect-error webkitdirectory is supported on modern browsers for folder fallback
+        webkitdirectory=""
+        directory=""
+        style={{ display: 'none' }}
+        onChange={handleFallbackFileInput}
+      />
+      <input
+        ref={importJsonRef}
+        type="file"
+        accept="application/json,.json"
+        style={{ display: 'none' }}
+        onChange={handleImportBackup}
+      />
+
+      {/* Header */}
+      <header className="app-header">
+        <div className="brand">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm mobile-only"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="開啟歌單側邊欄"
+          >
+            <Menu size={20} />
+          </button>
+          <span className="brand-title">PulseDeck</span>
+          <span className="brand-badge">PWA 本地音頻播放器</span>
+        </div>
+
+        <div className="header-actions">
+          {installPrompt && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={async () => {
+                await installPrompt.prompt();
+                setInstallPrompt(null);
+              }}
+            >
+              安裝 App
+            </button>
+          )}
+
+          <button type="button" className="btn btn-primary" onClick={handlePickFolder}>
+            <FolderOpen size={20} />
+            選擇本地資料夾
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleExportBackup}
+            disabled={tracks.length === 0 && folders.length === 0}
+            title="匯出歌單結構、自訂歌名與音量設定 (JSON)"
+          >
+            <Download size={18} />
+            匯出備份
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => importJsonRef.current?.click()}
+            title="從 JSON 備份還原歌單與設定"
+          >
+            <Upload size={18} />
+            匯入還原
+          </button>
+        </div>
+      </header>
+
+      {/* Reauthorization Banner */}
+      {needsReauth && (
+        <div className="reauth-banner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <AlertTriangle size={22} />
+            <span>
+              偵測到已保存的歌單與音量設定，請點擊「重新授權資料夾」以恢復本地音訊串流播放。
+            </span>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleReauthorizeHandles}>
+            <RefreshCw size={17} />
+            重新授權資料夾
+          </button>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div
+          style={{
+            padding: '8px 18px',
+            background: 'rgba(56, 189, 248, 0.12)',
+            borderBottom: '1px solid rgba(56, 189, 248, 0.25)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '0.95rem',
+          }}
+        >
+          <span>{statusMessage}</span>
+          <button
+            type="button"
+            className="btn-ghost"
+            style={{ padding: '2px 8px' }}
+            onClick={() => setStatusMessage(null)}
+          >
+            關閉
+          </button>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="app-body">
+        <FolderSidebar
+          folders={folders}
+          selectedFolderId={selectedFolderId}
+          totalTrackCount={tracks.length}
+          isOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          onSelectFolder={(id) => {
+            setSelectedFolderId(id);
+            setSelectedIds(new Set());
+          }}
+          onCreateFolder={(parentId) =>
+            setFolderModal({
+              open: true,
+              mode: 'create',
+              initialName: '',
+              parentId,
+            })
+          }
+          onRenameFolder={(folder) =>
+            setFolderModal({
+              open: true,
+              mode: 'rename',
+              initialName: folder.name,
+              parentId: folder.parentId,
+              editingFolderId: folder.id,
+            })
+          }
+          onDeleteFolder={handleDeleteFolder}
+        />
+
+        <main className="main-content">
+          {/* Active Playlist Loudness & Info Header */}
+          <div className="playlist-header-card">
+            <div className="playlist-header-top">
+              <div>
+                <h1 className="playlist-title">
+                  {activeFolder ? activeFolder.name : '全部本地曲庫'}
+                </h1>
+                <div style={{ color: 'var(--text-muted)', marginTop: '4px' }}>
+                  共 {displayedTracks.length} 首曲目
+                  {avgLoudnessDb !== null && ` • 歌單平均響度：${avgLoudnessDb} dBFS`}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleAnalyzePlaylistLoudness}
+                disabled={isAnalyzing || displayedTracks.length === 0}
+              >
+                <Activity size={18} />
+                {isAnalyzing ? '響度分析中...' : '分析歌單響度'}
+              </button>
+            </div>
+
+            {activeFolder && (
+              <div className="loudness-bar">
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={activeFolder.normalizeEnabled}
+                    onChange={() => handleFolderNormalizeToggle(activeFolder.id)}
+                    style={{ width: '20px', height: '20px', accentColor: 'var(--accent)' }}
+                  />
+                  <span>套用歌單平均音量平衡（防爆音限幅保護）</span>
+                </label>
+
+                <div className="track-volume-group">
+                  <Sliders size={18} color="var(--accent-indigo)" />
+                  <span style={{ fontWeight: 600 }}>歌單平均偏移</span>
+                  <input
+                    type="range"
+                    min={-12}
+                    max={12}
+                    step={0.5}
+                    value={activeFolder.volumeOffsetDb}
+                    onChange={(e) =>
+                      handleFolderOffsetChange(activeFolder.id, Number(e.target.value))
+                    }
+                    style={{ width: '130px' }}
+                  />
+                  <span style={{ minWidth: '58px', fontWeight: 700 }}>
+                    {activeFolder.volumeOffsetDb > 0 ? '+' : ''}
+                    {activeFolder.volumeOffsetDb} dB
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ padding: '4px' }}
+                    onClick={() => handleFolderOffsetChange(activeFolder.id, 0)}
+                    title="重設為 0 dB"
+                  >
+                    <RotateCcw size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <TrackList
+            tracks={displayedTracks}
+            runtimeFiles={runtimeFiles}
+            currentTrackId={currentTrackId}
+            isPlaying={isPlaying}
+            isFolderView={activeFolder !== null}
+            activeFolder={activeFolder}
+            searchQuery={searchQuery}
+            selectedIds={selectedIds}
+            onSearchChange={setSearchQuery}
+            onToggleSelect={(id) =>
+              setSelectedIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              })
+            }
+            onSelectAll={(ids) => setSelectedIds(new Set(ids))}
+            onClearSelection={() => setSelectedIds(new Set())}
+            onPlayTrack={playTrack}
+            onRenameTrack={(t) => setRenamingTrack(t)}
+            onTrackVolumeChange={handleTrackVolumeChange}
+            onToggleTrackMute={handleToggleTrackMute}
+            onResetTrackVolume={handleResetTrackVolume}
+            onOpenAssignModal={(ids) => setAssignModalTrackIds(ids)}
+            onRemoveFromFolder={handleRemoveFromActiveFolder}
+          />
+        </main>
+      </div>
+
+      {/* Bottom Player Bar */}
+      <PlayerBar
+        currentTrack={currentTrack}
+        activeFolder={activeFolder}
+        isPlaying={isPlaying}
+        currentTime={currentTime}
+        duration={duration}
+        playbackMode={playbackMode}
+        onTogglePlay={() => void audioEngine.togglePlayPause()}
+        onPrev={playPrev}
+        onNext={() => playNext(false)}
+        onSeek={(sec) => audioEngine.seek(sec)}
+        onCycleMode={cyclePlaybackMode}
+        onTrackVolumeChange={handleTrackVolumeChange}
+        onToggleTrackMute={handleToggleTrackMute}
+        onFolderOffsetChange={handleFolderOffsetChange}
+      />
+
+      {/* Modals */}
+      <FolderModal
+        isOpen={folderModal.open}
+        mode={folderModal.mode}
+        initialName={folderModal.initialName}
+        initialParentId={folderModal.parentId}
+        folders={folders}
+        editingFolderId={folderModal.editingFolderId}
+        onClose={() => setFolderModal((s) => ({ ...s, open: false }))}
+        onSubmit={handleSubmitFolderModal}
+      />
+
+      <RenameTrackModal
+        track={renamingTrack}
+        onClose={() => setRenamingTrack(null)}
+        onSave={handleRenameTrack}
+      />
+
+      <AssignFoldersModal
+        isOpen={assignModalTrackIds !== null}
+        trackIds={assignModalTrackIds ?? []}
+        folders={folders}
+        onClose={() => setAssignModalTrackIds(null)}
+        onApply={handleAssignToFolders}
+      />
+    </div>
+  );
+}
+
+export default App;

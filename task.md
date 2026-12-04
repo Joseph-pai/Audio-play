@@ -1,0 +1,38 @@
+# 本地音頻播放器 Web App 開發任務清單 (Tasks)
+
+## 技術架構摘要
+- **前端框架**：React + TypeScript + Vite
+- **PWA 支援**：`vite-plugin-pwa`（Web App Manifest、Service Worker 離線快取、可安裝至桌面/手機主畫面、自訂 App 圖示）
+- **音訊引擎**：Web Audio API（`AudioContext` + `MediaElementAudioSourceNode` + 雙層 `GainNode` + `DynamicsCompressorNode` + `AnalyserNode`）
+- **本地檔案與持久化**：File System Access API (`showDirectoryPicker`) + `<input webkitdirectory>` 降級備案 + `IndexedDB`
+- **部署與版控**：`netlify.toml` SPA 路由設定 + 推送至 GitHub 供手動部署至 Netlify
+
+---
+
+## 開發任務
+
+### Phase 1：專案初始化與 PWA 基礎建設
+- [x] **Task 1.1**：初始化 Vite + React + TypeScript 專案（`package.json`、`tsconfig.json`、`vite.config.ts`、`index.html`）
+- [x] **Task 1.2**：設定 PWA 功能（安裝 `vite-plugin-pwa`、製作 SVG/PNG App 圖示、設定 `manifest` 與 Service Worker 離線快取）
+- [x] **Task 1.3**：建立 `netlify.toml`（SPA redirect `/* -> /index.html 200` 與建置設定）
+- [x] **Task 1.4**：設計高可讀性、放大字體、高對比響應式 CSS 設計系統，並定義核心 TypeScript 資料型別（`Track`、`PlaylistFolder`、`AudioSettings`、`BackupData`）
+
+### Phase 2：IndexedDB 持久化與本地檔案掃描模組
+- [x] **Task 2.1**：實作 `IndexedDB` 儲存層（曲庫 metadata、虛擬歌單文件夾樹狀結構、單曲/歌單音量設定、響度快取、`DirectoryHandle`）
+- [x] **Task 2.2**：實作本地資料夾掃描器（優先使用 `showDirectoryPicker` 遞迴掃描，搭配 `webkitdirectory` / 多檔選取備案，過濾 MP3/WAV/OGG/FLAC/M4A/AAC 等格式）
+- [x] **Task 2.3**：實作重開網頁後的重新授權（`requestPermission`）與「相對路徑 / 檔名+大小」自動重新綁定機制
+
+### Phase 3：Web Audio API 音訊引擎與響度分析
+- [x] **Task 3.1**：實作 `AudioEngine`（Autoplay 安全喚醒、單曲 `GainNode`、歌單 `GainNode`、`DynamicsCompressorNode` 防爆音限幅、`AnalyserNode` 即時振幅/頻譜擷取）
+- [x] **Task 3.2**：實作播放模式控制（循序播放、單曲循環、隨機播放、上一首/下一首、進度拖曳）
+- [x] **Task 3.3**：實作非同步響度分析佇列（計算曲目 RMS / Peak 參考值）與「歌單平均音量平衡」計算邏輯
+
+### Phase 4：核心功能 UI 與操作體驗
+- [x] **Task 4.1**：實作歌單文件夾管理面板（建立、重新命名、刪除、巢狀/分組結構、切換檢視，以及歌單平均音量平衡開關與偏移滑桿）
+- [x] **Task 4.2**：實作曲目清單與編輯介面（即時搜尋、線上修改歌名與一鍵還原、每首歌獨立音量滑桿/靜音/重設、批次選取與加入/移動/移除歌單）
+- [x] **Task 4.3**：實作底部完整播放器控制列（播放/暫停、上下首、進度條、播放模式、即時動態音量表 VU/頻譜視覺化、單曲與歌單音量快捷控制）
+- [x] **Task 4.4**：實作 JSON 一鍵匯出/匯入備份功能與重新授權提示橫幅
+
+### Phase 5：建置驗證與 GitHub 推送
+- [x] **Task 5.1**：執行 `npm run build` 驗證 TypeScript 編譯與 Vite + PWA 打包零錯誤
+- [x] **Task 5.2**：初始化 Git 並推送至 GitHub，提供手動部署至 Netlify 說明
