@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Folder, PlusSquare, RotateCcw, Share, Smartphone, X } from 'lucide-react';
+import { Check, Folder, PlusSquare, RotateCcw, Share, Smartphone, Trash2, X } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
 
 interface FolderModalProps {
@@ -468,6 +468,74 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
           >
             <Check size={18} />
             匯入為歌單
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ClearLibraryConfirmModalProps {
+  isOpen: boolean;
+  libraryCount: number;
+  onClose: () => void;
+  onConfirm: () => void;
+}
+
+export const ClearLibraryConfirmModal: React.FC<ClearLibraryConfirmModalProps> = ({
+  isOpen,
+  libraryCount,
+  onClose,
+  onConfirm,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--danger)' }}>
+            <Trash2 size={22} />
+            清除全部本地曲庫？
+          </h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+          <p style={{ margin: 0 }}>
+            確定要清除「全部本地曲庫」目前的 <strong>{libraryCount}</strong> 首歌曲清單嗎？
+          </p>
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '12px',
+              background: 'var(--bg-primary)',
+              border: '1px solid var(--border-subtle)',
+              fontSize: '0.95rem',
+            }}
+          >
+            <div>• 僅將「全部本地曲庫」清單歸零</div>
+            <div>• <strong>不會</strong>刪除您電腦或手機上的實體音樂檔案</div>
+            <div>• <strong>不會</strong>刪除任何自建歌單及歌單內的歌曲</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+          >
+            <Trash2 size={18} />
+            確定清除曲庫
           </button>
         </div>
       </div>

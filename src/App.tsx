@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sliders,
   Smartphone,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import {
@@ -40,6 +41,7 @@ import { TrackList } from './components/TrackList';
 import { PlayerBar } from './components/PlayerBar';
 import {
   AssignFoldersModal,
+  ClearLibraryConfirmModal,
   FolderModal,
   ImportAsPlaylistModal,
   InstallGuideModal,
@@ -92,6 +94,7 @@ export function App() {
     folderName: string;
     trackIds: string[];
   }>({ open: false, folderName: '', trackIds: [] });
+  const [clearLibraryOpen, setClearLibraryOpen] = useState(false);
 
   const dirInputRef = useRef<HTMLInputElement | null>(null);
   const multiFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -116,8 +119,13 @@ export function App() {
     [folders, selectedFolderId]
   );
 
+  const libraryTracks = useMemo(
+    () => tracks.filter((t) => t.inLibrary !== false),
+    [tracks]
+  );
+
   const displayedTracks = useMemo(() => {
-    if (selectedFolderId === ALL_LIBRARY_ID || !activeFolder) return tracks;
+    if (selectedFolderId === ALL_LIBRARY_ID || !activeFolder) return libraryTracks;
     const byId = new Map(tracks.map((t) => [t.id, t]));
     const ordered: Track[] = [];
     for (const id of activeFolder.trackIds) {
@@ -125,7 +133,7 @@ export function App() {
       if (t) ordered.push(t);
     }
     return ordered;
-  }, [tracks, selectedFolderId, activeFolder]);
+  }, [tracks, libraryTracks, selectedFolderId, activeFolder]);
 
   const displayedTracksRef = useRef(displayedTracks);
   displayedTracksRef.current = displayedTracks;
@@ -694,6 +702,44 @@ export function App() {
     );
   };
 
+  const handleClearLibrary = async () => {
+    const playlistTrackIds = new Set<string>();
+    for (const f of folders) {
+      for (const tid of f.trackIds) {
+        playlistTrackIds.add(tid);
+      }
+    }
+
+    const keptTracks: Track[] = [];
+    const deletedIds: string[] = [];
+
+    for (const t of tracks) {
+      if (playlistTrackIds.has(t.id)) {
+        keptTracks.push({ ...t, inLibrary: false });
+      } else {
+        deletedIds.push(t.id);
+      }
+    }
+
+    setTracks(keptTracks);
+    if (deletedIds.length > 0) {
+      const deletedSet = new Set(deletedIds);
+      setRuntimeFiles((prev) => {
+        const next = new Map(prev);
+        for (const id of deletedIds) next.delete(id);
+        return next;
+      });
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      for (const id of deletedIds) {
+        await db.deleteTrack(id);
+      }
+    }
+    if (keptTracks.length > 0) {
+      await db.saveTracks(keptTracks);
+    }
+    setStatusMessage('已清除全部本地曲庫（已完整保留所有自建歌單與歌單內曲目）');
+  };
+
   // Analyze loudness of displayed tracks
   const handleAnalyzePlaylistLoudness = async () => {
     const targets = displayedTracks.filter((t) => !t.analyzed && runtimeFiles.has(t.id));
@@ -975,7 +1021,7 @@ export function App() {
         <FolderSidebar
           folders={folders}
           selectedFolderId={selectedFolderId}
-          totalTrackCount={tracks.length}
+          totalTrackCount={libraryTracks.length}
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           onSelectFolder={(id) => {
@@ -1015,15 +1061,28 @@ export function App() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={handleAnalyzePlaylistLoudness}
-                disabled={isAnalyzing || displayedTracks.length === 0}
-              >
-                <Activity size={18} />
-                {isAnalyzing ? '響度分析中...' : '分析歌單響度'}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleAnalyzePlaylistLoudness}
+                  disabled={isAnalyzing || displayedTracks.length === 0}
+                >
+                  <Activity size={18} />
+                  {isAnalyzing ? '響度分析中...' : '分析歌單響度'}
+                </button>
+
+                {!activeFolder && libraryTracks.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => setClearLibraryOpen(true)}
+                  >
+                    <Trash2 size={18} />
+                    清除全部曲庫
+                  </button>
+                )}
+              </div>
             </div>
 
             {activeFolder && (
@@ -1184,6 +1243,13 @@ export function App() {
         trackCount={importPlaylistPrompt.trackIds.length}
         onClose={() => setImportPlaylistPrompt((s) => ({ ...s, open: false }))}
         onConfirm={handleConfirmImportAsPlaylist}
+      />
+
+      <ClearLibraryConfirmModal
+        isOpen={clearLibraryOpen}
+        libraryCount={libraryTracks.length}
+        onClose={() => setClearLibraryOpen(false)}
+        onConfirm={handleClearLibrary}
       />
     </div>
   );

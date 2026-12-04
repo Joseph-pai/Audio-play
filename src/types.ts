@@ -15,6 +15,7 @@ export interface Track {
   peakDb: number | null;
   analyzed: boolean;
   addedAt: number;
+  inLibrary?: boolean; // false when cleared from "All Library" while still kept in playlists
 }
 
 export interface PlaylistFolder {

@@ -179,6 +179,7 @@ export function mergeScannedTracks(
         ...matched,
         relativePath: item.relativePath || matched.relativePath,
         mimeType: item.mimeType || matched.mimeType,
+        inLibrary: true,
       });
     } else {
       const newTrack: Track = {
@@ -196,6 +197,7 @@ export function mergeScannedTracks(
         peakDb: null,
         analyzed: false,
         addedAt: now,
+        inLibrary: true,
       };
       byId.set(newTrack.id, newTrack);
       if (item.file) {
