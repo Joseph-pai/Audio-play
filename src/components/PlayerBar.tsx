@@ -71,8 +71,10 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
     <footer className="player-bar">
       {/* Left: Now Playing + Dynamic Meter */}
       <div className="player-now">
-        <DynamicMeter isPlaying={isPlaying} compact />
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="player-meter-wrap">
+          <DynamicMeter isPlaying={isPlaying} compact />
+        </div>
+        <div className="player-now-text" style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
               fontSize: '1.08rem',

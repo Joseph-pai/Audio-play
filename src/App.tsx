@@ -21,6 +21,7 @@ import {
 } from './types';
 import { db } from './services/db';
 import {
+  extractRootFolderName,
   mergeScannedTracks,
   pickAndScanDirectory,
   scanExistingDirectoryHandle,
@@ -40,6 +41,7 @@ import { PlayerBar } from './components/PlayerBar';
 import {
   AssignFoldersModal,
   FolderModal,
+  ImportAsPlaylistModal,
   InstallGuideModal,
   type InstallPlatform,
   RenameTrackModal,
@@ -85,6 +87,11 @@ export function App() {
 
   const [renamingTrack, setRenamingTrack] = useState<Track | null>(null);
   const [assignModalTrackIds, setAssignModalTrackIds] = useState<string[] | null>(null);
+  const [importPlaylistPrompt, setImportPlaylistPrompt] = useState<{
+    open: boolean;
+    folderName: string;
+    trackIds: string[];
+  }>({ open: false, folderName: '', trackIds: [] });
 
   const dirInputRef = useRef<HTMLInputElement | null>(null);
   const multiFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -217,7 +224,7 @@ export function App() {
   }, []);
 
   const applyScannedItems = useCallback(
-    async (items: ScannedAudioItem[]) => {
+    async (items: ScannedAudioItem[], suggestedFolderName?: string | null) => {
       const { mergedTracks, runtimeFiles: newFiles } = mergeScannedTracks(
         tracksRef.current,
         items
@@ -232,6 +239,15 @@ export function App() {
       });
       await db.saveTracks(mergedTracks);
       setStatusMessage(`已掃描並連結 ${items.length} 首音頻檔案`);
+
+      if (suggestedFolderName && items.length > 0) {
+        const scannedIds = items.map((item) => item.id);
+        setImportPlaylistPrompt({
+          open: true,
+          folderName: suggestedFolderName,
+          trackIds: scannedIds,
+        });
+      }
     },
     []
   );
@@ -245,7 +261,7 @@ export function App() {
           const filtered = prev.filter((h) => h.name !== rootHandle.name);
           return [...filtered, rootHandle];
         });
-        await applyScannedItems(items);
+        await applyScannedItems(items, rootHandle.name);
         return;
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
@@ -270,7 +286,7 @@ export function App() {
       }
     }
     if (collected.length > 0) {
-      await applyScannedItems(collected);
+      await applyScannedItems(collected, null);
     } else {
       await handlePickFolder();
     }
@@ -280,8 +296,47 @@ export function App() {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
     const items = scanFileList(fileList);
-    await applyScannedItems(items);
+    const folderName = extractRootFolderName(items);
+    await applyScannedItems(items, folderName);
     e.target.value = '';
+  };
+
+  const handleConfirmImportAsPlaylist = async (playlistName: string) => {
+    const idsToAdd = importPlaylistPrompt.trackIds;
+    if (idsToAdd.length === 0) return;
+
+    const existing = folders.find(
+      (f) => f.name.trim().toLowerCase() === playlistName.trim().toLowerCase()
+    );
+    const now = Date.now();
+
+    if (existing) {
+      const mergedIds = Array.from(new Set([...existing.trackIds, ...idsToAdd]));
+      const updated: PlaylistFolder = {
+        ...existing,
+        trackIds: mergedIds,
+        updatedAt: now,
+      };
+      setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      await db.saveFolder(updated);
+      setSelectedFolderId(updated.id);
+      setStatusMessage(`已將 ${idsToAdd.length} 首歌曲匯入歌單「${updated.name}」`);
+    } else {
+      const newFolder: PlaylistFolder = {
+        id: `folder::${now}::${Math.random().toString(36).slice(2, 7)}`,
+        name: playlistName,
+        parentId: null,
+        trackIds: Array.from(new Set(idsToAdd)),
+        normalizeEnabled: true,
+        volumeOffsetDb: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setFolders((prev) => [...prev, newFolder]);
+      await db.saveFolder(newFolder);
+      setSelectedFolderId(newFolder.id);
+      setStatusMessage(`已建立並匯入歌單「${newFolder.name}」（共 ${newFolder.trackIds.length} 首）`);
+    }
   };
 
   // Compute active playlist gain multiplier whenever folder settings or current track changes
@@ -1091,6 +1146,14 @@ export function App() {
         isOpen={installGuideOpen}
         platform={installPlatform}
         onClose={() => setInstallGuideOpen(false)}
+      />
+
+      <ImportAsPlaylistModal
+        isOpen={importPlaylistPrompt.open}
+        defaultName={importPlaylistPrompt.folderName}
+        trackCount={importPlaylistPrompt.trackIds.length}
+        onClose={() => setImportPlaylistPrompt((s) => ({ ...s, open: false }))}
+        onConfirm={handleConfirmImportAsPlaylist}
       />
     </div>
   );

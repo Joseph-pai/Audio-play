@@ -137,6 +137,16 @@ export function scanFileList(fileList: FileList): ScannedAudioItem[] {
   return items;
 }
 
+export function extractRootFolderName(items: ScannedAudioItem[]): string | null {
+  for (const item of items) {
+    const slash = item.relativePath.indexOf('/');
+    if (slash > 0) {
+      return item.relativePath.slice(0, slash);
+    }
+  }
+  return null;
+}
+
 export function mergeScannedTracks(
   existingTracks: Track[],
   scanned: ScannedAudioItem[]

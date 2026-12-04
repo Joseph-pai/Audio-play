@@ -586,12 +586,32 @@ input[type='range']::-moz-range-thumb {
     display: inline-flex;
   }
 
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .app-body {
+    overflow: visible;
+    flex: 1 0 auto;
+  }
+
+  .main-content {
+    overflow: visible;
+  }
+
+  .track-list {
+    overflow: visible;
+    padding-bottom: 24px;
+  }
+
   .sidebar {
     position: fixed;
-    top: calc(64px + env(safe-area-inset-top, 0px));
+    top: calc(60px + env(safe-area-inset-top, 0px));
     bottom: 0;
     left: env(safe-area-inset-left, 0px);
-    z-index: 45;
+    z-index: 55;
     transform: translateX(-110%);
     transition: transform 0.2s ease;
     box-shadow: var(--shadow-lg);
@@ -602,8 +622,12 @@ input[type='range']::-moz-range-thumb {
   }
 
   .player-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
   }
 
   .player-right {
@@ -616,14 +640,19 @@ input[type='range']::-moz-range-thumb {
 
   .track-controls {
     grid-column: 1 / -1;
-    justify-content: flex-start;
+    justify-content: space-between;
+    width: 100%;
   }
 }
 
 @media (max-width: 640px) {
   .app-header {
-    padding: 10px 12px;
+    padding: 8px 12px;
     gap: 8px;
+  }
+
+  .brand-title {
+    font-size: 1.15rem;
   }
 
   .brand-badge {
@@ -631,97 +660,164 @@ input[type='range']::-moz-range-thumb {
   }
 
   .header-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
 
   .header-actions .btn {
-    min-height: 40px;
-    padding: 6px 10px;
-    font-size: 0.9rem;
+    min-height: 38px;
+    padding: 6px 8px;
+    font-size: 0.88rem;
+    white-space: nowrap;
   }
 
   .playlist-header-card {
-    margin: 10px 12px 6px;
-    padding: 12px 14px;
-    gap: 10px;
+    margin: 8px 12px 4px;
+    padding: 10px 12px;
+    gap: 8px;
   }
 
   .playlist-title {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
   }
 
   .tracks-toolbar {
-    padding: 8px 12px;
+    padding: 6px 12px;
+    gap: 8px;
   }
 
   .track-list {
-    padding: 4px 12px 18px;
+    padding: 4px 12px 20px;
+    gap: 8px;
   }
 
   .track-row {
-    padding: 10px 12px;
-    gap: 10px;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .track-volume-group {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
+  }
+
+  .track-volume-group input[type='range'] {
+    flex: 1;
+    min-width: 60px;
+    width: auto !important;
   }
 
   .player-bar {
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .player-buttons {
+    gap: 8px;
+  }
+
+  .player-buttons .btn-icon {
+    width: 42px !important;
+    height: 42px !important;
   }
 }
 
 /* Landscape short-screen adaptation (e.g. rotated phones) */
 @media (orientation: landscape) and (max-height: 540px) {
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .app-body,
+  .main-content,
+  .track-list {
+    overflow: visible;
+  }
+
   .app-header {
     padding: 6px 14px;
     gap: 8px;
+    flex-wrap: nowrap;
   }
 
   .brand-title {
-    font-size: 1.1rem;
+    font-size: 1.05rem;
   }
 
   .brand-badge {
     display: none;
   }
 
+  .header-actions {
+    width: auto;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+  }
+
   .header-actions .btn {
-    min-height: 36px;
+    min-height: 34px;
     padding: 4px 10px;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
   }
 
   .playlist-header-card {
-    margin: 8px 14px 4px;
-    padding: 8px 14px;
-    gap: 8px;
+    margin: 6px 14px 4px;
+    padding: 8px 12px;
+    gap: 6px;
   }
 
   .playlist-title {
-    font-size: 1.15rem;
+    font-size: 1.1rem;
   }
 
   .loudness-bar {
     padding-top: 6px;
     gap: 10px;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
 
   .tracks-toolbar {
-    padding: 6px 14px;
+    padding: 4px 14px;
   }
 
   .track-list {
-    padding: 4px 14px 12px;
+    padding: 4px 14px 16px;
+    gap: 8px;
   }
 
   .player-bar {
-    grid-template-columns: minmax(160px, 1fr) minmax(240px, 1.6fr) minmax(150px, 1fr);
+    position: sticky;
+    bottom: 0;
+    z-index: 40;
+    grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 1.5fr) auto;
     gap: 10px;
-    padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 14px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .player-now {
+    gap: 8px;
+    min-width: 160px;
+  }
+
+  .player-now-text {
+    min-width: 90px;
+  }
+
+  .player-meter-wrap {
+    display: none;
   }
 
   .player-buttons .btn-icon {
-    width: 38px !important;
-    height: 38px !important;
+    width: 36px !important;
+    height: 36px !important;
   }
 
   .player-right .track-volume-group {

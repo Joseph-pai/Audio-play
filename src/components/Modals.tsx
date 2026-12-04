@@ -405,3 +405,72 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
     </div>
   );
 };
+
+interface ImportAsPlaylistModalProps {
+  isOpen: boolean;
+  defaultName: string;
+  trackCount: number;
+  onClose: () => void;
+  onConfirm: (playlistName: string) => void;
+}
+
+export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
+  isOpen,
+  defaultName,
+  trackCount,
+  onClose,
+  onConfirm,
+}) => {
+  const [name, setName] = useState(defaultName);
+
+  useEffect(() => {
+    setName(defaultName);
+  }, [defaultName, isOpen]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Folder size={22} color="var(--accent)" />
+            直接匯入為歌單？
+          </h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+          已從本地資料夾掃描到 <strong>{trackCount}</strong> 首音頻檔案。是否直接匯入為同名歌單（若已存在同名歌單將自動合併），您之後可隨時修改歌單名稱：
+        </p>
+
+        <input
+          className="text-input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="輸入歌單名稱"
+        />
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            僅匯入全部曲庫
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!name.trim()}
+            onClick={() => {
+              onConfirm(name.trim());
+              onClose();
+            }}
+          >
+            <Check size={18} />
+            匯入為歌單
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

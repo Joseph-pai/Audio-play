@@ -341,15 +341,17 @@ export const TrackList: React.FC<TrackListProps> = ({
                     改名
                   </button>
 
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => onOpenAssignModal([track.id])}
-                    title="歸類到歌單文件夾"
-                  >
-                    <FolderInput size={16} />
-                    歸類
-                  </button>
+                  {!isFolderView && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => onOpenAssignModal([track.id])}
+                      title="歸類到歌單文件夾"
+                    >
+                      <FolderInput size={16} />
+                      歸類
+                    </button>
+                  )}
 
                   {canReorder && (
                     <div style={{ display: 'inline-flex', gap: '4px' }}>
