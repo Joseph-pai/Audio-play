@@ -45,72 +45,87 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
         <div key={folder.id} style={{ marginTop: '4px' }}>
           <div
             className={`folder-item ${isActive ? 'active' : ''}`}
-            style={{ paddingLeft: `${12 + depth * 18}px` }}
+            style={{
+              paddingLeft: `${12 + depth * 18}px`,
+              flexDirection: 'column',
+              alignItems: 'stretch',
+              gap: '6px',
+            }}
           >
-            <button
-              type="button"
-              onClick={() => {
-                onSelectFolder(folder.id);
-                onClose();
-              }}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectFolder(folder.id);
+                  onClose();
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flex: 1,
+                  minWidth: 0,
+                  textAlign: 'left',
+                }}
+              >
+                <Folder size={20} style={{ flexShrink: 0 }} />
+                <span
+                  style={{
+                    overflowWrap: 'anywhere',
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {folder.name}
+                </span>
+              </button>
+              <span className="folder-meta-badge" style={{ flexShrink: 0 }}>
+                {folder.trackIds.length}
+              </span>
+            </div>
+
+            <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '10px',
-                flex: 1,
-                minWidth: 0,
-                textAlign: 'left',
+                justifyContent: 'flex-end',
+                gap: '4px',
               }}
             >
-              <Folder size={20} style={{ flexShrink: 0 }} />
-              <span
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {folder.name}
-              </span>
-            </button>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-              <span className="folder-meta-badge">{folder.trackIds.length}</span>
               <button
                 type="button"
                 className="btn-ghost"
-                style={{ padding: '6px', borderRadius: '8px' }}
+                style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                 title="新增子歌單文件夾"
                 onClick={(e) => {
                   e.stopPropagation();
                   onCreateFolder(folder.id);
                 }}
               >
-                <FolderPlus size={16} />
+                <FolderPlus size={15} />
               </button>
               <button
                 type="button"
                 className="btn-ghost"
-                style={{ padding: '6px', borderRadius: '8px' }}
+                style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                 title="重新命名"
                 onClick={(e) => {
                   e.stopPropagation();
                   onRenameFolder(folder);
                 }}
               >
-                <Pencil size={16} />
+                <Pencil size={15} />
               </button>
               <button
                 type="button"
                 className="btn-ghost"
-                style={{ padding: '6px', borderRadius: '8px', color: 'var(--danger)' }}
+                style={{ padding: '4px 8px', borderRadius: '8px', color: 'var(--danger)', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                 title="刪除歌單文件夾"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDeleteFolder(folder);
                 }}
               >
-                <Trash2 size={16} />
+                <Trash2 size={15} />
               </button>
             </div>
           </div>

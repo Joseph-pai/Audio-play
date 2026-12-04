@@ -71,3 +71,6 @@
 ### Phase 13：音訊快取自動恢復與品牌更名 Audio Play
 - [x] **Task 13.1**：在 `IndexedDB` 新增 `audioFiles` 快取，重開網頁時自動恢復本地音訊綁定，僅於實際缺少檔案時才顯示重新授權橫幅
 - [x] **Task 13.2**：將 App 名稱全面由 `PulseDeck` 更名為 `Audio Play`
+
+### Phase 14：左側歌單名稱完整顯示修復
+- [x] **Task 14.1**：調整 `FolderSidebar` 項目為上下兩列排版，歌單名稱與曲目數獨佔上列，操作按鈕移至下方右對齊，避免歌單名稱被截斷
