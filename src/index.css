@@ -874,22 +874,18 @@ input[type='range']::-moz-range-thumb {
     position: sticky;
     bottom: 0;
     z-index: 40;
-    grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 1.5fr) auto;
-    gap: 10px;
+    grid-template-columns: minmax(250px, 1.15fr) minmax(240px, 1.35fr);
+    gap: 12px;
     padding: 6px 14px calc(6px + env(safe-area-inset-bottom, 0px));
   }
 
   .player-now {
-    gap: 8px;
-    min-width: 160px;
+    gap: 10px;
+    min-width: 240px;
   }
 
   .player-now-text {
     min-width: 90px;
-  }
-
-  .player-meter-wrap {
-    display: none;
   }
 
   .player-buttons .btn-icon {
