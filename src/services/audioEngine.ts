@@ -26,6 +26,9 @@ class AudioEngine {
   private freqBins: Uint8Array = new Uint8Array(64);
   private timeDomainData: Float32Array = new Float32Array(256);
   private currentObjectUrl: string | null = null;
+  private directEnvelope: Float32Array | null = null;
+  private directEnvelopeRate = 10; // slices per second
+  private envelopeToken = 0;
   private callbacks: AudioEngineCallbacks = {};
 
   constructor() {
@@ -222,7 +225,54 @@ class AudioEngine {
     if (!this.lockscreenDirectMode && this.ctx && this.ctx.state === 'suspended') {
       await this.ctx.resume().catch(() => {});
     }
+    this.extractDirectEnvelope(file);
     await el.play();
+  }
+
+  private extractDirectEnvelope(file: File): void {
+    const token = ++this.envelopeToken;
+    this.directEnvelope = null;
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    void (async () => {
+      const ctx = new AudioCtx();
+      try {
+        const buf = await file.arrayBuffer();
+        if (token !== this.envelopeToken) return;
+        const decoded = await ctx.decodeAudioData(buf);
+        if (token !== this.envelopeToken) return;
+
+        const rate = this.directEnvelopeRate;
+        const totalSlices = Math.max(1, Math.ceil(decoded.duration * rate));
+        const envelope = new Float32Array(totalSlices);
+        const ch0 = decoded.getChannelData(0);
+        const samplesPerSlice = Math.max(1, Math.floor(decoded.sampleRate / rate));
+        const step = Math.max(1, Math.floor(samplesPerSlice / 64));
+
+        for (let s = 0; s < totalSlices; s++) {
+          const start = s * samplesPerSlice;
+          const end = Math.min(ch0.length, start + samplesPerSlice);
+          let sumSq = 0;
+          let count = 0;
+          for (let i = start; i < end; i += step) {
+            sumSq += ch0[i] * ch0[i];
+            count++;
+          }
+          envelope[s] = count > 0 ? Math.sqrt(sumSq / count) : 0;
+        }
+        if (token === this.envelopeToken) {
+          this.directEnvelope = envelope;
+        }
+      } catch {
+        // Ignore envelope decode errors; fallback pulse remains active
+      } finally {
+        await ctx.close().catch(() => {});
+      }
+    })();
   }
 
   public async togglePlayPause(): Promise<void> {
@@ -310,7 +360,45 @@ class AudioEngine {
   }
 
   public getMeterData(): AudioMeterData {
-    if (this.lockscreenDirectMode || !this.analyserNode) {
+    if (this.lockscreenDirectMode) {
+      if (this.directAudio.paused) {
+        this.freqBins.fill(0);
+        return { rmsLevel: 0, peakLevel: 0, db: -60, bins: this.freqBins };
+      }
+
+      const cur = this.directAudio.currentTime || 0;
+      const vol = this.directAudio.muted ? 0 : this.directAudio.volume;
+      let rms = 0;
+      if (this.directEnvelope && this.directEnvelope.length > 0) {
+        const idx = Math.min(
+          this.directEnvelope.length - 1,
+          Math.max(0, Math.floor(cur * this.directEnvelopeRate))
+        );
+        rms = this.directEnvelope[idx] * vol;
+      } else {
+        // Gentle fallback pulse while envelope is decoding
+        rms = (0.14 + 0.08 * Math.sin(cur * 6)) * vol;
+      }
+
+      const db = rms > 0.0001 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms))) : -60;
+      const base = Math.min(1, rms * 2.6);
+      const t = performance.now() * 0.006;
+
+      for (let i = 0; i < this.freqBins.length; i++) {
+        const bandTilt = 1 - (i / this.freqBins.length) * 0.45;
+        const wave = 0.72 + 0.28 * Math.sin(t + i * 0.65);
+        this.freqBins[i] = Math.max(4, Math.min(255, Math.round(base * bandTilt * wave * 255)));
+      }
+
+      return {
+        rmsLevel: Math.min(1, rms * 2.2),
+        peakLevel: Math.min(1, rms * 2.5),
+        db,
+        bins: this.freqBins,
+      };
+    }
+
+    if (!this.analyserNode) {
       return {
         rmsLevel: 0,
         peakLevel: 0,

@@ -687,7 +687,7 @@ input[type='range']::-moz-range-thumb {
   }
 
   .player-right {
-    justify-content: space-between;
+    display: none;
   }
 
   .track-row {
