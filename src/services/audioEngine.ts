@@ -7,6 +7,8 @@ export interface AudioEngineCallbacks {
   onError?: (message: string) => void;
 }
 
+const MAX_ENVELOPE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB limit to prevent mobile OOM
+
 class AudioEngine {
   private webAudio: HTMLAudioElement;
   private directAudio: HTMLAudioElement;
@@ -98,7 +100,14 @@ class AudioEngine {
     });
     el.addEventListener('error', () => {
       if (!isActive()) return;
-      this.callbacks.onError?.('無法解碼或播放此音頻檔案，請確認格式或重新授權資料夾。');
+      const err = el.error;
+      const detail =
+        err?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+          ? '音頻格式不支援或檔案已失效，請重新選取檔案。'
+          : err?.code === MediaError.MEDIA_ERR_DECODE
+            ? '音頻解碼失敗，檔案可能損毀或編碼不相容。'
+            : '無法讀取或播放此音頻檔案，請確認格式或重新授權資料夾。';
+      this.callbacks.onError?.(detail);
     });
 
     return el;
@@ -239,6 +248,11 @@ class AudioEngine {
   private extractDirectEnvelope(file: File): void {
     const token = ++this.envelopeToken;
     this.directEnvelope = null;
+
+    // Skip full-file PCM decoding on large audio files to avoid mobile browser OOM crashes
+    if (file.size > MAX_ENVELOPE_FILE_BYTES) {
+      return;
+    }
 
     const AudioCtx =
       window.AudioContext ||

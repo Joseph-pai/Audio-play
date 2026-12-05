@@ -102,3 +102,7 @@
 
 ### Phase 21：鎖屏控制鈕改為上一曲／下一曲
 - [x] **Task 21.1**：在 `MediaSession` 明確停用 `seekbackward` / `seekforward` 並於開始播放時重新註冊 `previoustrack` / `nexttrack`，讓 iOS 鎖屏顯示上一曲／下一曲按鈕
+
+### Phase 22：手機端大音頻檔記憶體保護（防止 OOM 閃退）
+- [x] **Task 22.1**：超過 `25 MB` 的音頻檔播放時跳過全檔 PCM 包絡解碼，僅用原生串流播放搭配輕量動態脈衝，並細化 `MediaError` 錯誤提示
+- [x] **Task 22.2**：`IndexedDB` 音訊快取改為逐檔容錯寫入並限制單檔 `50 MB` 上限；批次響度分析自動略過超過 `80 MB` 的超大音檔

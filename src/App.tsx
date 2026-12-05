@@ -960,9 +960,14 @@ export function App() {
     let failed = 0;
 
     try {
+      const MAX_LOUDNESS_BYTES = 80 * 1024 * 1024; // 80 MB cap to prevent mobile OOM during decodeAudioData
       for (const track of targets) {
         const file = runtimeFilesRef.current.get(track.id);
         if (!file) continue;
+        if (file.size > MAX_LOUDNESS_BYTES) {
+          failed++;
+          continue;
+        }
         try {
           const res = await analyzeTrackLoudness(file, sharedCtx);
           const latest = tracksRef.current.find((t) => t.id === track.id) ?? track;

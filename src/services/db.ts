@@ -139,16 +139,20 @@ export const db = {
 
   async saveAudioFiles(entries: Array<{ id: string; file: File }>): Promise<void> {
     if (entries.length === 0) return;
-    try {
-      const items: CachedAudioFile[] = entries.map((e) => ({
-        id: e.id,
-        name: e.file.name,
-        type: e.file.type || 'audio/mpeg',
-        blob: e.file,
-      }));
-      await putManyInStore(STORE_AUDIO_FILES, items);
-    } catch {
-      // Gracefully ignore storage quota errors on very large libraries
+    const MAX_CACHED_AUDIO_BYTES = 50 * 1024 * 1024; // 50 MB per-file cache cap for mobile stability
+    for (const e of entries) {
+      if (e.file.size > MAX_CACHED_AUDIO_BYTES) continue;
+      try {
+        const item: CachedAudioFile = {
+          id: e.id,
+          name: e.file.name,
+          type: e.file.type || 'audio/mpeg',
+          blob: e.file,
+        };
+        await putInStore(STORE_AUDIO_FILES, item);
+      } catch {
+        // Gracefully ignore storage quota errors on individual files
+      }
     }
   },
 
