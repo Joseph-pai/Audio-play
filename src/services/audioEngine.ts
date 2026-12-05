@@ -30,6 +30,12 @@ class AudioEngine {
   private directEnvelopeRate = 10; // slices per second
   private envelopeToken = 0;
   private callbacks: AudioEngineCallbacks = {};
+  private mediaHandlers: {
+    onPlay: () => void;
+    onPause: () => void;
+    onPrev: () => void;
+    onNext: () => void;
+  } | null = null;
 
   constructor() {
     this.webAudio = this.createAudioElement(false);
@@ -227,6 +233,7 @@ class AudioEngine {
     }
     this.extractDirectEnvelope(file);
     await el.play();
+    this.applyMediaSessionHandlers();
   }
 
   private extractDirectEnvelope(file: File): void {
@@ -328,8 +335,27 @@ class AudioEngine {
     onPrev: () => void;
     onNext: () => void;
   }): void {
-    if (!('mediaSession' in navigator)) return;
+    this.mediaHandlers = handlers;
+    this.applyMediaSessionHandlers();
+  }
+
+  private applyMediaSessionHandlers(): void {
+    if (!('mediaSession' in navigator) || !this.mediaHandlers) return;
     const ms = navigator.mediaSession;
+    const handlers = this.mediaHandlers;
+
+    // Clear 10s skip handlers so iOS Lock Screen shows Previous / Next track buttons
+    try {
+      ms.setActionHandler('seekbackward', null);
+    } catch {
+      // Ignore if unsupported
+    }
+    try {
+      ms.setActionHandler('seekforward', null);
+    } catch {
+      // Ignore if unsupported
+    }
+
     ms.setActionHandler('play', handlers.onPlay);
     ms.setActionHandler('pause', handlers.onPause);
     ms.setActionHandler('previoustrack', handlers.onPrev);

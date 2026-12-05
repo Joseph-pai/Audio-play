@@ -99,3 +99,6 @@
 ### Phase 20：多語系（i18n）自動跟隨系統與手動切換
 - [x] **Task 20.1**：建立 `src/i18n.ts`（支援繁體中文、簡體中文、English、日本語，預設自動偵測系統語言 `navigator.languages`）
 - [x] **Task 20.2**：全面替換 App、側邊欄、曲目列、播放器與所有彈窗文字，並於頂部新增語言切換選單（持久化於 `IndexedDB`）
+
+### Phase 21：鎖屏控制鈕改為上一曲／下一曲
+- [x] **Task 21.1**：在 `MediaSession` 明確停用 `seekbackward` / `seekforward` 並於開始播放時重新註冊 `previoustrack` / `nexttrack`，讓 iOS 鎖屏顯示上一曲／下一曲按鈕
