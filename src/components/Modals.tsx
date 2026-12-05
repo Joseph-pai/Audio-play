@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Square, Trash2, X } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
 
 interface FolderModalProps {
@@ -490,6 +490,11 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
                     style={{ border: '1px solid var(--border-subtle)', minHeight: '44px' }}
                   >
                     <span style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      {checked ? (
+                        <CheckSquare size={20} color="var(--accent)" style={{ flexShrink: 0 }} />
+                      ) : (
+                        <Square size={20} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                      )}
                       <Folder size={18} style={{ flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {folder.name}
@@ -497,7 +502,7 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
                       </span>
                     </span>
                     <span style={{ fontWeight: 700, fontSize: '0.88rem', flexShrink: 0 }}>
-                      {checked ? '✓ 已選取' : `${folder.trackIds.length} 首`}
+                      {checked ? '✓ 已勾選' : `${folder.trackIds.length} 首`}
                     </span>
                   </button>
                 );
@@ -531,6 +536,7 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
           >
             <Check size={18} />
             確認保存
+            {selectedFolderIds.size > 0 ? ` (${selectedFolderIds.size})` : ''}
           </button>
         </div>
       </div>

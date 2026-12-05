@@ -404,11 +404,17 @@ export function App() {
 
     const now = Date.now();
     const targetSet = new Set(selectedFolderIds);
-    const updatedList: PlaylistFolder[] = folders.map((f) => {
+    const currentFolders = foldersRef.current;
+
+    let addedCountTotal = 0;
+    const updatedList: PlaylistFolder[] = currentFolders.map((f) => {
       if (!targetSet.has(f.id)) return f;
+      const before = f.trackIds.length;
+      const nextTrackIds = Array.from(new Set([...f.trackIds, ...idsToAdd]));
+      addedCountTotal += nextTrackIds.length - before;
       return {
         ...f,
-        trackIds: Array.from(new Set([...f.trackIds, ...idsToAdd])),
+        trackIds: nextTrackIds,
         updatedAt: now,
       };
     });
@@ -425,16 +431,20 @@ export function App() {
         (f) => f.name.trim().toLowerCase() === trimmedNew.toLowerCase()
       );
       if (existing) {
+        const before = existing.trackIds.length;
         existing.trackIds = Array.from(new Set([...existing.trackIds, ...idsToAdd]));
+        addedCountTotal += existing.trackIds.length - before;
         existing.updatedAt = now;
         switchToId = existing.id;
         if (!savedNames.includes(existing.name)) savedNames.push(existing.name);
       } else {
+        const newIds = Array.from(new Set(idsToAdd));
+        addedCountTotal += newIds.length;
         const newFolder: PlaylistFolder = {
           id: `folder::${now}::${Math.random().toString(36).slice(2, 7)}`,
           name: trimmedNew,
           parentId: null,
-          trackIds: Array.from(new Set(idsToAdd)),
+          trackIds: newIds,
           normalizeEnabled: true,
           volumeOffsetDb: 0,
           createdAt: now,
@@ -446,13 +456,16 @@ export function App() {
       }
     }
 
+    foldersRef.current = updatedList;
     setFolders(updatedList);
     await db.saveFolders(updatedList);
     if (switchToId) {
       setSelectedFolderId(switchToId);
     }
     setStatusMessage(
-      `已將 ${idsToAdd.length} 首歌曲保存至歌單：${savedNames.join('、')}`
+      addedCountTotal > 0
+        ? `已新增 ${addedCountTotal} 首歌曲至歌單：${savedNames.join('、')}`
+        : `歌單「${savedNames.join('、')}」已包含所選的 ${idsToAdd.length} 首歌曲`
     );
   };
 
@@ -743,7 +756,7 @@ export function App() {
     const targetSet = new Set(targetFolderIds);
     const trackSet = new Set(trackIds);
 
-    const updatedFolders = folders.map((folder) => {
+    const updatedFolders = foldersRef.current.map((folder) => {
       if (trackIds.length === 1) {
         // Single-track mode: exact membership sync
         const hasTrack = folder.trackIds.includes(trackIds[0]);
@@ -766,6 +779,7 @@ export function App() {
       }
     });
 
+    foldersRef.current = updatedFolders;
     setFolders(updatedFolders);
     await db.saveFolders(updatedFolders);
     setSelectedIds([]);
