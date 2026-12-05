@@ -7,6 +7,7 @@ import {
   Download,
   FileAudio,
   FolderOpen,
+  ListMusic,
   Lock,
   Menu,
   PanelLeftClose,
@@ -70,6 +71,7 @@ export function App() {
   const [selectedFolderId, setSelectedFolderId] = useState<string>(ALL_LIBRARY_ID);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [libraryOrder, setLibraryOrder] = useState<string[]>([]);
   const [playQueueIds, setPlayQueueIds] = useState<string[]>([]);
   const [playQueueOpen, setPlayQueueOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -133,10 +135,19 @@ export function App() {
     [folders, selectedFolderId]
   );
 
-  const libraryTracks = useMemo(
-    () => tracks.filter((t) => t.inLibrary !== false),
-    [tracks]
-  );
+  const libraryTracks = useMemo(() => {
+    const raw = tracks.filter((t) => t.inLibrary !== false);
+    if (libraryOrder.length === 0) return raw;
+    const orderIndex = new Map(libraryOrder.map((id, idx) => [id, idx]));
+    return [...raw].sort((a, b) => {
+      const ia = orderIndex.get(a.id);
+      const ib = orderIndex.get(b.id);
+      if (ia !== undefined && ib !== undefined) return ia - ib;
+      if (ia !== undefined) return -1;
+      if (ib !== undefined) return 1;
+      return 0;
+    });
+  }, [tracks, libraryOrder]);
 
   const displayedTracks = useMemo(() => {
     if (selectedFolderId === ALL_LIBRARY_ID || !activeFolder) return libraryTracks;
@@ -223,7 +234,7 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode] = await Promise.all([
+      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder] = await Promise.all([
         db.getAllTracks(),
         db.getAllFolders(),
         db.getDirectoryHandles(),
@@ -231,6 +242,7 @@ export function App() {
         db.getAllAudioFiles(),
         db.getSetting<string[]>('playQueueIds'),
         db.getSetting<boolean>('lockscreenDirectMode'),
+        db.getSetting<string[]>('libraryOrder'),
       ]);
       if (!mounted) return;
       setTracks(loadedTracks);
@@ -238,6 +250,7 @@ export function App() {
       setSavedHandles(handles.map((h) => h.handle));
       if (savedMode) setPlaybackMode(savedMode);
       if (Array.isArray(savedQueue)) setPlayQueueIds(savedQueue);
+      if (Array.isArray(savedLibraryOrder)) setLibraryOrder(savedLibraryOrder);
       if (cachedFiles.size > 0) {
         setRuntimeFiles(cachedFiles);
       }
@@ -749,21 +762,35 @@ export function App() {
     await db.saveFolder(updated);
   };
 
-  const handleReorderTrackInFolder = async (fromTrackId: string, toTrackId: string) => {
-    if (!activeFolder || fromTrackId === toTrackId) return;
-    const ids = [...activeFolder.trackIds];
-    const fromIdx = ids.indexOf(fromTrackId);
-    const toIdx = ids.indexOf(toTrackId);
+  const handleReorderTrack = async (fromTrackId: string, toTrackId: string) => {
+    if (fromTrackId === toTrackId) return;
+
+    if (activeFolder) {
+      const ids = [...activeFolder.trackIds];
+      const fromIdx = ids.indexOf(fromTrackId);
+      const toIdx = ids.indexOf(toTrackId);
+      if (fromIdx === -1 || toIdx === -1) return;
+      const [moved] = ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, moved);
+      const updated: PlaylistFolder = {
+        ...activeFolder,
+        trackIds: ids,
+        updatedAt: Date.now(),
+      };
+      setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      await db.saveFolder(updated);
+      return;
+    }
+
+    // Reorder in All Library view
+    const currentIds = libraryTracks.map((t) => t.id);
+    const fromIdx = currentIds.indexOf(fromTrackId);
+    const toIdx = currentIds.indexOf(toTrackId);
     if (fromIdx === -1 || toIdx === -1) return;
-    const [moved] = ids.splice(fromIdx, 1);
-    ids.splice(toIdx, 0, moved);
-    const updated: PlaylistFolder = {
-      ...activeFolder,
-      trackIds: ids,
-      updatedAt: Date.now(),
-    };
-    setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
-    await db.saveFolder(updated);
+    const [moved] = currentIds.splice(fromIdx, 1);
+    currentIds.splice(toIdx, 0, moved);
+    setLibraryOrder(currentIds);
+    await db.saveSetting('libraryOrder', currentIds);
   };
 
   const handleFolderNormalizeToggle = async (folderId: string) => {
@@ -1259,7 +1286,21 @@ export function App() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="playlist-actions-grid">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${playQueueTracks.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setPlayQueueOpen(true)}
+                  title="查看或拖曳排序播放清單"
+                >
+                  <ListMusic size={18} />
+                  <span>
+                    {playQueueTracks.length > 0
+                      ? `播放清單 (${playQueueTracks.length})`
+                      : '播放清單 (空)'}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   className={`btn btn-sm ${showLoudnessSettings ? 'btn-primary' : 'btn-secondary'}`}
@@ -1277,7 +1318,7 @@ export function App() {
                   title="開啟後使用原生音訊通道播放，解決 iPhone/iPad 鎖屏靜音問題"
                 >
                   <Lock size={18} />
-                  {lockscreenDirectMode ? '鎖屏有聲：開' : '鎖屏有聲：關'}
+                  <span>{lockscreenDirectMode ? '鎖屏有聲：開' : '鎖屏有聲：關'}</span>
                 </button>
 
                 {'wakeLock' in navigator && (
@@ -1288,7 +1329,7 @@ export function App() {
                     title="播放時保持螢幕常亮，避免手機自動熄屏中斷播放"
                   >
                     <Sun size={18} />
-                    {keepScreenAwake ? '防熄屏：開' : '防熄屏：關'}
+                    <span>{keepScreenAwake ? '防熄屏：開' : '防熄屏：關'}</span>
                   </button>
                 )}
 
@@ -1299,7 +1340,7 @@ export function App() {
                     onClick={() => setClearLibraryOpen(true)}
                   >
                     <Trash2 size={18} />
-                    清除全部曲庫
+                    <span>清除全部曲庫</span>
                   </button>
                 )}
               </div>
@@ -1389,9 +1430,9 @@ export function App() {
             }
             onSelectAll={(ids) =>
               setSelectedIds((prev) => {
-                const existing = new Set(prev);
-                const toAdd = ids.filter((id) => !existing.has(id));
-                return [...prev, ...toAdd];
+                const visibleSet = new Set(ids);
+                const otherPlaylists = prev.filter((id) => !visibleSet.has(id));
+                return [...otherPlaylists, ...ids];
               })
             }
             onClearSelection={() => setSelectedIds([])}
@@ -1403,7 +1444,7 @@ export function App() {
             onOpenAssignModal={(ids) => setAssignModalTrackIds(ids)}
             onRemoveFromFolder={handleRemoveFromActiveFolder}
             onMoveTrackInFolder={handleMoveTrackInFolder}
-            onReorderTrackInFolder={handleReorderTrackInFolder}
+            onReorderTrack={handleReorderTrack}
             onAddToPlayQueue={handleAddToPlayQueue}
           />
         </main>
@@ -1422,7 +1463,6 @@ export function App() {
           playQueueTracks.some((t) => runtimeFiles.has(t.id)) ||
           displayedTracks.some((t) => runtimeFiles.has(t.id))
         }
-        onOpenPlayQueue={() => setPlayQueueOpen(true)}
         onTogglePlay={() => {
           if (currentTrack) {
             void audioEngine.togglePlayPause();

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -41,7 +41,7 @@ interface TrackListProps {
   onOpenAssignModal: (trackIds: string[]) => void;
   onRemoveFromFolder: (trackIds: string[]) => void;
   onMoveTrackInFolder: (trackId: string, direction: 'up' | 'down') => void;
-  onReorderTrackInFolder: (fromTrackId: string, toTrackId: string) => void;
+  onReorderTrack: (fromTrackId: string, toTrackId: string) => void;
   onAddToPlayQueue: (trackIds: string[]) => void;
 }
 
@@ -73,12 +73,12 @@ export const TrackList: React.FC<TrackListProps> = ({
   onOpenAssignModal,
   onRemoveFromFolder,
   onMoveTrackInFolder,
-  onReorderTrackInFolder,
+  onReorderTrack,
   onAddToPlayQueue,
 }) => {
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const canReorder = isFolderView && searchQuery.trim() === '';
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const canReorder = searchQuery.trim() === '';
   const playQueueSet = useMemo(() => new Set(playQueueIds), [playQueueIds]);
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -174,7 +174,25 @@ export const TrackList: React.FC<TrackListProps> = ({
         </div>
       </div>
 
-      <div className="track-list">
+      <div
+        className="track-list"
+        onPointerMove={(e) => {
+          if (!canReorder || !draggingId) return;
+          const y = e.clientY;
+          for (const t of filteredTracks) {
+            if (t.id === draggingId) continue;
+            const el = rowRefs.current.get(t.id);
+            if (!el) continue;
+            const rect = el.getBoundingClientRect();
+            if (y >= rect.top && y <= rect.bottom) {
+              onReorderTrack(draggingId, t.id);
+              break;
+            }
+          }
+        }}
+        onPointerUp={() => setDraggingId(null)}
+        onPointerCancel={() => setDraggingId(null)}
+      >
         {filteredTracks.length === 0 ? (
           <div
             style={{
@@ -207,44 +225,31 @@ export const TrackList: React.FC<TrackListProps> = ({
             const isSelected = selectionOrder !== undefined;
             const displayTitle = track.customTitle ?? track.parsedTitle;
             const volPct = Math.round(track.volumeGain * 100);
-            const isDragOver = dragOverId === track.id && draggingId !== track.id;
+            const isDragging = draggingId === track.id;
 
             return (
               <div
                 key={track.id}
-                draggable={canReorder}
-                onDragStart={(e) => {
-                  if (!canReorder) return;
-                  setDraggingId(track.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                }}
-                onDragOver={(e) => {
-                  if (!canReorder || !draggingId) return;
-                  e.preventDefault();
-                  setDragOverId(track.id);
-                }}
-                onDragLeave={() => {
-                  if (dragOverId === track.id) setDragOverId(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (canReorder && draggingId && draggingId !== track.id) {
-                    onReorderTrackInFolder(draggingId, track.id);
-                  }
-                  setDraggingId(null);
-                  setDragOverId(null);
-                }}
-                onDragEnd={() => {
-                  setDraggingId(null);
-                  setDragOverId(null);
+                ref={(el) => {
+                  if (el) rowRefs.current.set(track.id, el);
+                  else rowRefs.current.delete(track.id);
                 }}
                 className={`track-row ${isCurrent ? 'playing' : ''} ${
                   !isAvailable ? 'unavailable' : ''
-                } ${isDragOver ? 'drag-over' : ''}`}
+                } ${isDragging ? 'drag-over' : ''}`}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {canReorder && (
-                    <span className="drag-handle" title="拖曳調整歌單排序">
+                    <span
+                      className="drag-handle"
+                      style={{ touchAction: 'none' }}
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setDraggingId(track.id);
+                      }}
+                      title="按住拖曳調整排序"
+                      aria-label="按住拖曳調整排序"
+                    >
                       <GripVertical size={20} />
                     </span>
                   )}
@@ -414,7 +419,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                           </button>
                         )}
 
-                        {canReorder && (
+                        {canReorder && isFolderView && (
                           <div style={{ display: 'inline-flex', gap: '4px' }}>
                             <button
                               type="button"
