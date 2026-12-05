@@ -395,59 +395,65 @@ export function App() {
     e.target.value = '';
   };
 
-  const handleAddImportedToCurrentFolder = async () => {
-    if (!activeFolder || importPlaylistPrompt.trackIds.length === 0) return;
-    const mergedIds = Array.from(
-      new Set([...activeFolder.trackIds, ...importPlaylistPrompt.trackIds])
-    );
-    const updated: PlaylistFolder = {
-      ...activeFolder,
-      trackIds: mergedIds,
-      updatedAt: Date.now(),
-    };
-    setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
-    await db.saveFolder(updated);
-    setStatusMessage(
-      `已將 ${importPlaylistPrompt.trackIds.length} 首歌曲加入目前歌單「${updated.name}」`
-    );
-  };
-
-  const handleConfirmImportAsPlaylist = async (playlistName: string) => {
+  const handleSaveImportedToFolders = async (
+    selectedFolderIds: string[],
+    newPlaylistName: string
+  ) => {
     const idsToAdd = importPlaylistPrompt.trackIds;
     if (idsToAdd.length === 0) return;
 
-    const existing = folders.find(
-      (f) => f.name.trim().toLowerCase() === playlistName.trim().toLowerCase()
-    );
     const now = Date.now();
+    const targetSet = new Set(selectedFolderIds);
+    const updatedList: PlaylistFolder[] = folders.map((f) => {
+      if (!targetSet.has(f.id)) return f;
+      return {
+        ...f,
+        trackIds: Array.from(new Set([...f.trackIds, ...idsToAdd])),
+        updatedAt: now,
+      };
+    });
 
-    if (existing) {
-      const mergedIds = Array.from(new Set([...existing.trackIds, ...idsToAdd]));
-      const updated: PlaylistFolder = {
-        ...existing,
-        trackIds: mergedIds,
-        updatedAt: now,
-      };
-      setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
-      await db.saveFolder(updated);
-      setSelectedFolderId(updated.id);
-      setStatusMessage(`已將 ${idsToAdd.length} 首歌曲匯入歌單「${updated.name}」`);
-    } else {
-      const newFolder: PlaylistFolder = {
-        id: `folder::${now}::${Math.random().toString(36).slice(2, 7)}`,
-        name: playlistName,
-        parentId: null,
-        trackIds: Array.from(new Set(idsToAdd)),
-        normalizeEnabled: true,
-        volumeOffsetDb: 0,
-        createdAt: now,
-        updatedAt: now,
-      };
-      setFolders((prev) => [...prev, newFolder]);
-      await db.saveFolder(newFolder);
-      setSelectedFolderId(newFolder.id);
-      setStatusMessage(`已建立並匯入歌單「${newFolder.name}」（共 ${newFolder.trackIds.length} 首）`);
+    let switchToId: string | null =
+      selectedFolderIds.length === 1 ? selectedFolderIds[0] : null;
+    const savedNames: string[] = updatedList
+      .filter((f) => targetSet.has(f.id))
+      .map((f) => f.name);
+
+    const trimmedNew = newPlaylistName.trim();
+    if (trimmedNew) {
+      const existing = updatedList.find(
+        (f) => f.name.trim().toLowerCase() === trimmedNew.toLowerCase()
+      );
+      if (existing) {
+        existing.trackIds = Array.from(new Set([...existing.trackIds, ...idsToAdd]));
+        existing.updatedAt = now;
+        switchToId = existing.id;
+        if (!savedNames.includes(existing.name)) savedNames.push(existing.name);
+      } else {
+        const newFolder: PlaylistFolder = {
+          id: `folder::${now}::${Math.random().toString(36).slice(2, 7)}`,
+          name: trimmedNew,
+          parentId: null,
+          trackIds: Array.from(new Set(idsToAdd)),
+          normalizeEnabled: true,
+          volumeOffsetDb: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+        updatedList.push(newFolder);
+        switchToId = newFolder.id;
+        savedNames.push(newFolder.name);
+      }
     }
+
+    setFolders(updatedList);
+    await db.saveFolders(updatedList);
+    if (switchToId) {
+      setSelectedFolderId(switchToId);
+    }
+    setStatusMessage(
+      `已將 ${idsToAdd.length} 首歌曲保存至歌單：${savedNames.join('、')}`
+    );
   };
 
   // Compute active playlist gain multiplier whenever folder settings or current track changes
@@ -1550,11 +1556,11 @@ export function App() {
       <ImportAsPlaylistModal
         isOpen={importPlaylistPrompt.open}
         defaultName={importPlaylistPrompt.folderName}
-        activeFolderName={activeFolder ? activeFolder.name : null}
+        folders={folders}
+        activeFolderId={activeFolder ? activeFolder.id : null}
         trackCount={importPlaylistPrompt.trackIds.length}
         onClose={() => setImportPlaylistPrompt((s) => ({ ...s, open: false }))}
-        onAddToCurrentFolder={handleAddImportedToCurrentFolder}
-        onConfirm={handleConfirmImportAsPlaylist}
+        onSave={handleSaveImportedToFolders}
       />
 
       <ClearLibraryConfirmModal

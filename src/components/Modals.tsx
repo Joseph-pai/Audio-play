@@ -409,29 +409,43 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
 interface ImportAsPlaylistModalProps {
   isOpen: boolean;
   defaultName: string;
-  activeFolderName: string | null;
+  folders: PlaylistFolder[];
+  activeFolderId: string | null;
   trackCount: number;
   onClose: () => void;
-  onAddToCurrentFolder: () => void;
-  onConfirm: (playlistName: string) => void;
+  onSave: (selectedFolderIds: string[], newPlaylistName: string) => void;
 }
 
 export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
   isOpen,
   defaultName,
-  activeFolderName,
+  folders,
+  activeFolderId,
   trackCount,
   onClose,
-  onAddToCurrentFolder,
-  onConfirm,
+  onSave,
 }) => {
   const [name, setName] = useState(defaultName);
+  const [selectedFolderIds, setSelectedFolderIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    if (!isOpen) return;
     setName(defaultName);
-  }, [defaultName, isOpen]);
+    setSelectedFolderIds(activeFolderId ? new Set([activeFolderId]) : new Set());
+  }, [defaultName, activeFolderId, isOpen]);
 
   if (!isOpen) return null;
+
+  const toggleFolder = (fid: string) => {
+    setSelectedFolderIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(fid)) next.delete(fid);
+      else next.add(fid);
+      return next;
+    });
+  };
+
+  const canSave = selectedFolderIds.size > 0 || name.trim().length > 0;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -447,26 +461,53 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
         </div>
 
         <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          已匯入 <strong>{trackCount}</strong> 首音頻檔案至全部本地曲庫。您可以選擇加入目前歌單，或建立／合併至指定歌單（之後皆可再修改名稱）：
+          已匯入 <strong>{trackCount}</strong> 首音頻檔案至全部本地曲庫。請點擊選擇現有歌單，或輸入新歌單名稱保存：
         </p>
 
-        {activeFolderName && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ width: '100%' }}
-            onClick={() => {
-              onAddToCurrentFolder();
-              onClose();
-            }}
-          >
-            <Check size={18} />
-            加入目前歌單「{activeFolderName}」
-          </button>
+        {folders.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+              選擇現有歌單（可複選）：
+            </span>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                maxHeight: '200px',
+                overflowY: 'auto',
+              }}
+            >
+              {folders.map((folder) => {
+                const checked = selectedFolderIds.has(folder.id);
+                const isCurrent = folder.id === activeFolderId;
+                return (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    onClick={() => toggleFolder(folder.id)}
+                    className={`folder-item ${checked ? 'active' : ''}`}
+                    style={{ border: '1px solid var(--border-subtle)', minHeight: '44px' }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <Folder size={18} style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {folder.name}
+                        {isCurrent ? '（目前）' : ''}
+                      </span>
+                    </span>
+                    <span style={{ fontWeight: 700, fontSize: '0.88rem', flexShrink: 0 }}>
+                      {checked ? '✓ 已選取' : `${folder.trackIds.length} 首`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontWeight: 600 }}>
-          <span>{activeFolderName ? '或建立／匯入其他歌單：' : '建立／匯入歌單名稱：'}</span>
+          <span>{folders.length > 0 ? '或新建歌單名稱：' : '新建歌單名稱：'}</span>
           <input
             className="text-input"
             value={name}
@@ -481,15 +522,15 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
           </button>
           <button
             type="button"
-            className={activeFolderName ? 'btn btn-secondary' : 'btn btn-primary'}
-            disabled={!name.trim()}
+            className="btn btn-primary"
+            disabled={!canSave}
             onClick={() => {
-              onConfirm(name.trim());
+              onSave(Array.from(selectedFolderIds), name.trim());
               onClose();
             }}
           >
             <Check size={18} />
-            建立／匯入歌單
+            確認保存
           </button>
         </div>
       </div>
