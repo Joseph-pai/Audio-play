@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { PlaybackMode, PlaylistFolder, Track } from '../types';
 import { DynamicMeter } from './DynamicMeter';
+import { formatMsg, useI18n } from '../i18n';
 
 interface PlayerBarProps {
   currentTrack: Track | null;
@@ -58,18 +59,19 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   onToggleTrackMute,
   onFolderOffsetChange,
 }) => {
+  const { t } = useI18n();
   const trackTitle = currentTrack
     ? currentTrack.customTitle ?? currentTrack.parsedTitle
-    : '尚未選擇播放曲目';
+    : t.noTrackPlaying;
 
   const trackVolPct = currentTrack ? Math.round(currentTrack.volumeGain * 100) : 100;
 
   const modeLabel =
     playbackMode === 'sequence'
-      ? '循序播放'
+      ? t.modeSequence
       : playbackMode === 'repeat-one'
-        ? '單曲循環'
-        : '隨機播放';
+        ? t.modeRepeatOne
+        : t.modeShuffle;
 
   return (
     <footer className="player-bar">
@@ -92,10 +94,10 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             {trackTitle}
           </div>
           <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span>{activeFolder ? `歌單：${activeFolder.name}` : '全部本地曲庫'}</span>
+            <span>{activeFolder ? activeFolder.name : t.allLibrary}</span>
             {playQueueCount > 0 && (
               <span style={{ color: 'var(--accent)', fontWeight: 700 }}>
-                • 依播放清單 ({playQueueCount} 首)
+                {formatMsg(t.playingFromQueue, { count: playQueueCount })}
               </span>
             )}
           </div>
@@ -109,7 +111,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onCycleMode}
-            title={`目前模式：${modeLabel}`}
+            title={modeLabel}
           >
             {playbackMode === 'sequence' && <Repeat size={20} />}
             {playbackMode === 'repeat-one' && <Repeat1 size={20} color="var(--accent)" />}
@@ -122,7 +124,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             className="btn btn-secondary btn-icon"
             onClick={onPrev}
             disabled={!currentTrack && playQueueCount === 0}
-            aria-label="上一首"
+            aria-label={t.prevTrack}
           >
             <SkipBack size={22} />
           </button>
@@ -133,7 +135,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             style={{ width: '52px', height: '52px' }}
             onClick={onTogglePlay}
             disabled={!currentTrack && !hasPlayableTracks}
-            aria-label={isPlaying ? '暫停' : '播放'}
+            aria-label={isPlaying ? t.pauseLabel : t.playLabel}
           >
             {isPlaying ? <Pause size={26} /> : <Play size={26} />}
           </button>
@@ -143,7 +145,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             className="btn btn-secondary btn-icon"
             onClick={onNext}
             disabled={!currentTrack && playQueueCount === 0}
-            aria-label="下一首"
+            aria-label={t.nextTrack}
           >
             <SkipForward size={22} />
           </button>
@@ -160,7 +162,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             onChange={(e) => onSeek(Number(e.target.value))}
             disabled={!currentTrack || duration <= 0}
             style={{ flex: 1 }}
-            aria-label="播放進度"
+            aria-label={t.seekLabel}
           />
           <span>{formatTime(duration)}</span>
         </div>
@@ -169,13 +171,13 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
       {/* Right: Current Track Volume & Active Playlist Gain */}
       <div className="player-right">
         {currentTrack && (
-          <div className="track-volume-group" title="目前曲目獨立音量">
+          <div className="track-volume-group" title={t.currentTrackVolTitle}>
             <button
               type="button"
               className="btn-ghost"
               style={{ padding: '4px' }}
               onClick={() => onToggleTrackMute(currentTrack.id)}
-              aria-label="靜音"
+              aria-label={t.muteLabel}
             >
               {currentTrack.muted || currentTrack.volumeGain === 0 ? (
                 <VolumeX size={20} color="var(--danger)" />
@@ -193,16 +195,16 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 onTrackVolumeChange(currentTrack.id, Number(e.target.value) / 100)
               }
               style={{ width: '92px' }}
-              aria-label="目前曲目音量"
+              aria-label={t.currentTrackVolTitle}
             />
             <span style={{ fontSize: '0.9rem', fontWeight: 700, minWidth: '44px' }}>
-              {currentTrack.muted ? '靜音' : `${trackVolPct}%`}
+              {currentTrack.muted ? t.mutedText : `${trackVolPct}%`}
             </span>
           </div>
         )}
 
         {activeFolder && (
-          <div className="track-volume-group" title="目前歌單平均音量偏移 (dB)">
+          <div className="track-volume-group" title={t.playlistOffsetTitle}>
             <Sliders size={18} color="var(--accent-indigo)" />
             <input
               type="range"

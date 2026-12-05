@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { audioEngine } from '../services/audioEngine';
+import { useI18n } from '../i18n';
 
 interface DynamicMeterProps {
   isPlaying: boolean;
@@ -7,6 +8,7 @@ interface DynamicMeterProps {
 }
 
 export const DynamicMeter: React.FC<DynamicMeterProps> = ({ isPlaying, compact = false }) => {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [dbText, setDbText] = useState<string>('-∞ dB');
 
@@ -78,7 +80,7 @@ export const DynamicMeter: React.FC<DynamicMeterProps> = ({ isPlaying, compact =
         borderRadius: '10px',
         border: '1px solid var(--border-subtle)',
       }}
-      title="即時動態音量表 (AnalyserNode)"
+      title={t.meterTitle}
     >
       <canvas
         ref={canvasRef}

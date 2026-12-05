@@ -18,6 +18,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
+import { formatMsg, useI18n } from '../i18n';
 
 interface TrackListProps {
   tracks: Track[];
@@ -76,6 +77,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   onReorderTrack,
   onAddToPlayQueue,
 }) => {
+  const { t } = useI18n();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const canReorder = searchQuery.trim() === '';
@@ -113,8 +115,8 @@ export const TrackList: React.FC<TrackListProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="搜尋歌名、原始檔名或路徑..."
-            aria-label="搜尋曲目"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchPlaceholder}
           />
         </div>
 
@@ -128,7 +130,7 @@ export const TrackList: React.FC<TrackListProps> = ({
             disabled={visibleIds.length === 0}
           >
             {allVisibleSelected ? <CheckSquare size={18} /> : <Square size={18} />}
-            {allVisibleSelected ? '取消全選' : '全選曲目'}
+            {allVisibleSelected ? t.deselectAll : t.selectAll}
           </button>
 
           {selectedIds.length > 0 && (
@@ -139,7 +141,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 onClick={() => onAddToPlayQueue(selectedIds)}
               >
                 <ListPlus size={18} />
-                加入播放清單 ({selectedIds.length})
+                {formatMsg(t.addToQueueCount, { count: selectedIds.length })}
               </button>
 
               <button
@@ -148,7 +150,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 onClick={() => onOpenAssignModal(selectedIds)}
               >
                 <FolderInput size={18} />
-                歸類至歌單 ({selectedIds.length})
+                {formatMsg(t.assignToPlaylistCount, { count: selectedIds.length })}
               </button>
 
               {isFolderView && (
@@ -158,7 +160,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                   onClick={() => onRemoveFromFolder(selectedIds)}
                 >
                   <Trash2 size={18} />
-                  從歌單移除
+                  {t.removeFromPlaylist}
                 </button>
               )}
 
@@ -167,7 +169,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 className="btn btn-secondary btn-sm"
                 onClick={onClearSelection}
               >
-                清除勾選 ({selectedIds.length})
+                {formatMsg(t.clearSelectionCount, { count: selectedIds.length })}
               </button>
             </>
           )}
@@ -207,14 +209,14 @@ export const TrackList: React.FC<TrackListProps> = ({
           >
             <Music size={48} color="var(--accent)" style={{ marginBottom: '12px' }} />
             <h3 style={{ margin: '0 0 8px', fontSize: '1.35rem' }}>
-              {tracks.length === 0 ? '尚未有音樂曲目' : '找不到符合的曲目'}
+              {tracks.length === 0 ? t.emptyLibraryTitle : t.emptySearchTitle}
             </h3>
             <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
               {tracks.length === 0
                 ? isFolderView
-                  ? '此歌單文件夾目前為空，請切換至「全部本地曲庫」勾選歌曲並歸類至此歌單。'
-                  : '請點擊右上角「選擇本地資料夾」匯入電腦或手機中的音樂檔案。'
-                : '請嘗試更換搜尋關鍵字。'}
+                  ? t.emptyFolderDesc
+                  : t.emptyLibraryDesc
+                : t.emptySearchDesc}
             </p>
           </div>
         ) : (
@@ -247,8 +249,8 @@ export const TrackList: React.FC<TrackListProps> = ({
                         e.currentTarget.setPointerCapture(e.pointerId);
                         setDraggingId(track.id);
                       }}
-                      title="按住拖曳調整排序"
-                      aria-label="按住拖曳調整排序"
+                      title={t.dragReorderTitle}
+                      aria-label={t.dragReorderTitle}
                     >
                       <GripVertical size={20} />
                     </span>
@@ -265,7 +267,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                       gap: '4px',
                     }}
                     onClick={() => onToggleSelect(track.id)}
-                    aria-label={`選取 ${displayTitle}`}
+                    aria-label={displayTitle}
                   >
                     {isSelected ? (
                       <>
@@ -291,7 +293,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                     className={`btn btn-icon ${isCurrent ? 'btn-primary' : 'btn-secondary'}`}
                     onClick={() => onPlayTrack(track)}
                     disabled={!isAvailable}
-                    title={isAvailable ? '播放 / 暫停' : '請先重新授權或選擇本地資料夾'}
+                    title={isAvailable ? t.playPauseTitle : t.needReauthHint}
                   >
                     {isCurrent && isPlaying ? <Pause size={20} /> : <Play size={20} />}
                   </button>
@@ -317,19 +319,19 @@ export const TrackList: React.FC<TrackListProps> = ({
                       }}
                       title={track.relativePath || track.originalName}
                     >
-                      {track.customTitle ? `原檔名: ${track.originalName}` : track.relativePath}
+                      {track.customTitle ? `${t.originalNamePrefix}${track.originalName}` : track.relativePath}
                     </span>
                     {track.analyzed && track.loudnessDb !== null && (
                       <>
                         <span>•</span>
                         <span style={{ color: 'var(--success)' }}>
-                          響度 {track.loudnessDb.toFixed(1)} dBFS
+                          {formatMsg(t.loudnessBadge, { db: track.loudnessDb.toFixed(1) })}
                         </span>
                       </>
                     )}
                     {!isAvailable && (
                       <span style={{ color: 'var(--warning)', fontWeight: 700 }}>
-                        需重新授權資料夾
+                        {t.needReauthHint}
                       </span>
                     )}
                   </div>
@@ -337,13 +339,13 @@ export const TrackList: React.FC<TrackListProps> = ({
 
                 <div className="track-controls">
                   {/* Single Track Independent Volume Control */}
-                  <div className="track-volume-group" title="單曲獨立音量增益">
+                  <div className="track-volume-group" title={t.trackVolumeTitle}>
                     <button
                       type="button"
                       className="btn-ghost"
                       style={{ padding: '4px', borderRadius: '6px' }}
                       onClick={() => onToggleTrackMute(track.id)}
-                      aria-label="單曲靜音"
+                      aria-label={t.muteLabel}
                     >
                       {track.muted || track.volumeGain === 0 ? (
                         <VolumeX size={18} color="var(--danger)" />
@@ -361,7 +363,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                         onTrackVolumeChange(track.id, Number(e.target.value) / 100)
                       }
                       style={{ width: '96px' }}
-                      aria-label={`${displayTitle} 單曲音量`}
+                      aria-label={displayTitle}
                     />
                     <span
                       style={{
@@ -372,14 +374,14 @@ export const TrackList: React.FC<TrackListProps> = ({
                         fontVariantNumeric: 'tabular-nums',
                       }}
                     >
-                      {track.muted ? '靜音' : `${volPct}%`}
+                      {track.muted ? t.mutedText : `${volPct}%`}
                     </span>
                     <button
                       type="button"
                       className="btn-ghost"
                       style={{ padding: '4px', borderRadius: '6px' }}
                       onClick={() => onResetTrackVolume(track.id)}
-                      title="重設為 100%"
+                      title={t.reset100Title}
                     >
                       <RotateCcw size={15} />
                     </button>
@@ -391,20 +393,20 @@ export const TrackList: React.FC<TrackListProps> = ({
                           type="button"
                           className="btn btn-primary btn-sm"
                           onClick={() => onAddToPlayQueue([track.id])}
-                          title="加入下方播放器待播清單"
+                          title={t.addToQueueBtn}
                         >
                           <ListPlus size={16} />
-                          {playQueueSet.has(track.id) ? '已在播放清單' : '加入播放清單'}
+                          {playQueueSet.has(track.id) ? t.inQueueBtn : t.addToQueueBtn}
                         </button>
 
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
                           onClick={() => onRenameTrack(track)}
-                          title="編輯顯示歌名"
+                          title={t.renameBtn}
                         >
                           <Pencil size={16} />
-                          改名
+                          {t.renameBtn}
                         </button>
 
                         {!isFolderView && (
@@ -412,10 +414,10 @@ export const TrackList: React.FC<TrackListProps> = ({
                             type="button"
                             className="btn btn-secondary btn-sm"
                             onClick={() => onOpenAssignModal([track.id])}
-                            title="歸類到歌單文件夾"
+                            title={t.assignBtn}
                           >
                             <FolderInput size={16} />
-                            歸類
+                            {t.assignBtn}
                           </button>
                         )}
 
@@ -427,8 +429,8 @@ export const TrackList: React.FC<TrackListProps> = ({
                               style={{ padding: '6px 8px' }}
                               disabled={index === 0}
                               onClick={() => onMoveTrackInFolder(track.id, 'up')}
-                              title="上移一位"
-                              aria-label="上移一位"
+                              title={t.moveUpTitle}
+                              aria-label={t.moveUpTitle}
                             >
                               <ArrowUp size={16} />
                             </button>
@@ -438,8 +440,8 @@ export const TrackList: React.FC<TrackListProps> = ({
                               style={{ padding: '6px 8px' }}
                               disabled={index === filteredTracks.length - 1}
                               onClick={() => onMoveTrackInFolder(track.id, 'down')}
-                              title="下移一位"
-                              aria-label="下移一位"
+                              title={t.moveDownTitle}
+                              aria-label={t.moveDownTitle}
                             >
                               <ArrowDown size={16} />
                             </button>
@@ -451,10 +453,10 @@ export const TrackList: React.FC<TrackListProps> = ({
                             type="button"
                             className="btn btn-danger btn-sm"
                             onClick={() => onRemoveFromFolder([track.id])}
-                            title="從此歌單移除"
+                            title={t.removeBtn}
                           >
                             <Trash2 size={16} />
-                            移出
+                            {t.removeBtn}
                           </button>
                         )}
                       </>

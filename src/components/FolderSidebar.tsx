@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { ALL_LIBRARY_ID, type PlaylistFolder } from '../types';
+import { useI18n } from '../i18n';
 
 interface FolderSidebarProps {
   folders: PlaylistFolder[];
@@ -34,6 +35,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
   onRenameFolder,
   onDeleteFolder,
 }) => {
+  const { t } = useI18n();
   const renderTree = (parentId: string | null, depth = 0): React.ReactNode => {
     const children = folders
       .filter((f) => f.parentId === parentId)
@@ -95,7 +97,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
                 type="button"
                 className="btn-ghost"
                 style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                title="新增子歌單文件夾"
+                title={t.addSubfolderTitle}
                 onClick={(e) => {
                   e.stopPropagation();
                   onCreateFolder(folder.id);
@@ -107,7 +109,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
                 type="button"
                 className="btn-ghost"
                 style={{ padding: '4px 8px', borderRadius: '8px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                title="重新命名"
+                title={t.renameTitle}
                 onClick={(e) => {
                   e.stopPropagation();
                   onRenameFolder(folder);
@@ -119,7 +121,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
                 type="button"
                 className="btn-ghost"
                 style={{ padding: '4px 8px', borderRadius: '8px', color: 'var(--danger)', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                title="刪除歌單文件夾"
+                title={t.deleteFolderTitle}
                 onClick={(e) => {
                   e.stopPropagation();
                   onDeleteFolder(folder);
@@ -141,7 +143,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
         className="sidebar-section"
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}
       >
-        <span style={{ fontSize: '1.1rem', fontWeight: 800 }}>歌單文件夾</span>
+        <span style={{ fontSize: '1.1rem', fontWeight: 800 }}>{t.playlistFolders}</span>
         <div style={{ display: 'flex', gap: '6px' }}>
           <button
             type="button"
@@ -149,13 +151,13 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
             onClick={() => onCreateFolder(null)}
           >
             <FolderPlus size={18} />
-            新增歌單
+            {t.newPlaylist}
           </button>
           <button
             type="button"
             className="btn btn-ghost btn-sm mobile-only"
             onClick={onClose}
-            aria-label="關閉側邊欄"
+            aria-label={t.closeSidebar}
           >
             <X size={20} />
           </button>
@@ -173,7 +175,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Library size={20} />
-            <span>全部本地曲庫</span>
+            <span>{t.allLibrary}</span>
           </span>
           <span className="folder-meta-badge">{totalTrackCount}</span>
         </button>
@@ -192,7 +194,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
               lineHeight: 1.5,
             }}
           >
-            尚未建立虛擬歌單文件夾。點擊上方「新增歌單」即可建立如「開車歌單」、「運動歌單」等分類。
+            {t.emptySidebarHint}
           </p>
         )}
       </div>

@@ -21,6 +21,13 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  DICTIONARIES,
+  I18nContext,
+  formatMsg,
+  resolveLocale,
+  type LanguagePref,
+} from './i18n';
+import {
   ALL_LIBRARY_ID,
   type BackupData,
   type PlaybackMode,
@@ -90,6 +97,16 @@ export function App() {
   const [lockscreenDirectMode, setLockscreenDirectMode] = useState(false);
   const [reauthDismissed, setReauthDismissed] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [langPref, setLangPref] = useState<LanguagePref>('auto');
+
+  const locale = useMemo(() => resolveLocale(langPref), [langPref]);
+  const t = DICTIONARIES[locale];
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const [isStandalone, setIsStandalone] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [installPlatform, setInstallPlatform] = useState<InstallPlatform>('desktop');
@@ -234,7 +251,7 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder] = await Promise.all([
+      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder, savedLangPref] = await Promise.all([
         db.getAllTracks(),
         db.getAllFolders(),
         db.getDirectoryHandles(),
@@ -243,6 +260,7 @@ export function App() {
         db.getSetting<string[]>('playQueueIds'),
         db.getSetting<boolean>('lockscreenDirectMode'),
         db.getSetting<string[]>('libraryOrder'),
+        db.getSetting<LanguagePref>('languagePref'),
       ]);
       if (!mounted) return;
       setTracks(loadedTracks);
@@ -251,6 +269,7 @@ export function App() {
       if (savedMode) setPlaybackMode(savedMode);
       if (Array.isArray(savedQueue)) setPlayQueueIds(savedQueue);
       if (Array.isArray(savedLibraryOrder)) setLibraryOrder(savedLibraryOrder);
+      if (savedLangPref) setLangPref(savedLangPref);
       if (cachedFiles.size > 0) {
         setRuntimeFiles(cachedFiles);
       }
@@ -297,6 +316,11 @@ export function App() {
     };
   }, []);
 
+  const handleChangeLangPref = (next: LanguagePref) => {
+    setLangPref(next);
+    void db.saveSetting('languagePref', next);
+  };
+
   const applyScannedItems = useCallback(
     async (
       items: ScannedAudioItem[],
@@ -304,7 +328,7 @@ export function App() {
       promptForPlaylist = false
     ) => {
       if (items.length === 0) {
-        setStatusMessage('未偵測到支援的音頻格式（支援 MP3、WAV、OGG、FLAC、M4A、AAC、OPUS 等）。');
+        setStatusMessage(tRef.current.msgUnsupportedFormat);
         return;
       }
 
@@ -325,7 +349,7 @@ export function App() {
         Array.from(newFiles.entries()).map(([id, file]) => ({ id, file }))
       );
       setReauthDismissed(false);
-      setStatusMessage(`已掃描並連結 ${items.length} 首音頻檔案`);
+      setStatusMessage(formatMsg(tRef.current.msgScannedCount, { count: items.length }));
 
       if (suggestedFolderName || promptForPlaylist) {
         setImportPlaylistPrompt({
@@ -464,8 +488,14 @@ export function App() {
     }
     setStatusMessage(
       addedCountTotal > 0
-        ? `已新增 ${addedCountTotal} 首歌曲至歌單：${savedNames.join('、')}`
-        : `歌單「${savedNames.join('、')}」已包含所選的 ${idsToAdd.length} 首歌曲`
+        ? formatMsg(t.msgAddedToFolders, {
+            count: addedCountTotal,
+            names: savedNames.join(', '),
+          })
+        : formatMsg(t.msgAlreadyInFolders, {
+            count: idsToAdd.length,
+            names: savedNames.join(', '),
+          })
     );
   };
 
@@ -498,7 +528,7 @@ export function App() {
       }
       const file = runtimeFilesRef.current.get(track.id);
       if (!file) {
-        setStatusMessage('找不到本地檔案授權，請點擊上方「重新授權資料夾」。');
+        setStatusMessage(tRef.current.msgMissingFileAuth);
         return;
       }
       setCurrentTrackId(track.id);
@@ -518,11 +548,12 @@ export function App() {
       try {
         audioEngine.setMediaSessionMetadata(
           track.customTitle ?? track.parsedTitle,
-          folder ? folder.name : '全部本地曲庫'
+          folder ? folder.name : tRef.current.allLibrary,
+          tRef.current.mediaArtist
         );
         await audioEngine.loadAndPlay(file, track.volumeGain, track.muted, playlistGain);
       } catch {
-        setStatusMessage('播放失敗，請確認瀏覽器音效權限或音檔格式。');
+        setStatusMessage(tRef.current.msgPlayFailed);
       }
     },
     []
@@ -904,14 +935,14 @@ export function App() {
     if (keptTracks.length > 0) {
       await db.saveTracks(keptTracks);
     }
-    setStatusMessage('已清除全部本地曲庫（已完整保留所有自建歌單與歌單內曲目）');
+    setStatusMessage(t.msgLibraryCleared);
   };
 
   // Analyze or re-analyze loudness of all available displayed tracks
   const handleAnalyzePlaylistLoudness = async () => {
     const targets = displayedTracks.filter((t) => runtimeFiles.has(t.id));
     if (targets.length === 0) {
-      setStatusMessage('目前檢視沒有可分析的已授權音頻檔案。');
+      setStatusMessage(t.msgNoAnalyzableTracks);
       return;
     }
 
@@ -957,7 +988,9 @@ export function App() {
           );
           await db.saveTrack(updated);
           done++;
-          setStatusMessage(`響度分析中... (${done}/${targets.length})`);
+          setStatusMessage(
+            formatMsg(tRef.current.msgAnalyzingProgress, { done, total: targets.length })
+          );
         } catch {
           failed++;
         }
@@ -968,11 +1001,9 @@ export function App() {
     }
 
     if (failed > 0) {
-      setStatusMessage(
-        `已完成 ${done} 首曲目響度分析，另有 ${failed} 首無法解碼（可能為瀏覽器不支援該音訊編碼）`
-      );
+      setStatusMessage(formatMsg(tRef.current.msgAnalyzeDoneWithFail, { done, failed }));
     } else {
-      setStatusMessage(`已完成 ${done} 首曲目的響度與平均音量基準分析`);
+      setStatusMessage(formatMsg(tRef.current.msgAnalyzeDone, { done }));
     }
   };
 
@@ -1003,7 +1034,7 @@ export function App() {
     a.download = `pulsedeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMessage('已匯出歌單與音量設定備份 (JSON)');
+    setStatusMessage(t.msgExported);
   };
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1013,7 +1044,7 @@ export function App() {
       const text = await file.text();
       const parsed = JSON.parse(text) as BackupData;
       if (!parsed || !Array.isArray(parsed.folders) || !Array.isArray(parsed.tracks)) {
-        throw new Error('無效的備份格式');
+        throw new Error('Invalid backup format');
       }
 
       const byId = new Map(tracks.map((t) => [t.id, t]));
@@ -1054,9 +1085,9 @@ export function App() {
       setFolders(parsed.folders);
       await db.saveTracks(nextTracks);
       await db.saveFolders(parsed.folders);
-      setStatusMessage('已成功還原 JSON 歌單與音量設定！');
+      setStatusMessage(t.msgImported);
     } catch {
-      setStatusMessage('匯入失敗：請確認選擇的是有效的 PulseDeck JSON 備份檔。');
+      setStatusMessage(t.msgImportFailed);
     } finally {
       e.target.value = '';
     }
@@ -1072,6 +1103,7 @@ export function App() {
   // Play Queue handlers
   const handleAddToPlayQueue = (trackIdsToAdd: string[]) => {
     if (trackIdsToAdd.length === 0) return;
+    const totalCount = new Set([...playQueueIds, ...trackIdsToAdd]).size;
     setPlayQueueIds((prev) => {
       const existing = new Set(prev);
       const next = [...prev, ...trackIdsToAdd.filter((id) => !existing.has(id))];
@@ -1079,7 +1111,7 @@ export function App() {
       return next;
     });
     setSelectedIds([]);
-    setStatusMessage(`已加入播放清單（目前共 ${new Set([...playQueueIds, ...trackIdsToAdd]).size} 首）`);
+    setStatusMessage(formatMsg(t.msgAddedToQueue, { count: totalCount }));
   };
 
   const handleRemoveFromPlayQueue = (trackId: string) => {
@@ -1107,7 +1139,7 @@ export function App() {
   const handleClearPlayQueue = () => {
     setPlayQueueIds([]);
     void db.saveSetting('playQueueIds', []);
-    setStatusMessage('已清空播放清單');
+    setStatusMessage(t.msgQueueCleared);
   };
 
   const handleToggleLockscreenDirectMode = async () => {
@@ -1115,11 +1147,7 @@ export function App() {
     setLockscreenDirectMode(next);
     await db.saveSetting('lockscreenDirectMode', next);
     await audioEngine.setLockscreenDirectMode(next);
-    setStatusMessage(
-      next
-        ? '已開啟「鎖屏有聲模式」（使用原生音訊輸出，關閉螢幕仍可持續發聲）'
-        : '已切換為「Web Audio 音效模式」（支援即時頻譜與 200% 增益）'
-    );
+    setStatusMessage(next ? t.msgLockModeOn : t.msgLockModeOff);
   };
 
   const avgLoudnessDb = useMemo(
@@ -1128,7 +1156,10 @@ export function App() {
   );
 
   return (
-    <div className="app-shell">
+    <I18nContext.Provider
+      value={{ locale, pref: langPref, t, setPref: handleChangeLangPref }}
+    >
+      <div className="app-shell">
       {/* Hidden Fallback Inputs */}
       <input
         ref={dirInputRef}
@@ -1170,8 +1201,8 @@ export function App() {
                 setSidebarCollapsed((v) => !v);
               }
             }}
-            title="顯示 / 隱藏歌單文件夾"
-            aria-label="顯示或隱藏歌單文件夾"
+            title={t.toggleSidebarTitle}
+            aria-label={t.toggleSidebarTitle}
           >
             <span className="mobile-only">
               <Menu size={20} />
@@ -1181,7 +1212,29 @@ export function App() {
             </span>
           </button>
           <span className="brand-title">Audio Play</span>
-          <span className="brand-badge">PWA 本地音頻播放器</span>
+          <span className="brand-badge">{t.brandBadge}</span>
+          <select
+            value={langPref}
+            onChange={(e) => handleChangeLangPref(e.target.value as LanguagePref)}
+            aria-label={t.langLabel}
+            title={t.langLabel}
+            style={{
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-strong)',
+              borderRadius: '8px',
+              padding: '4px 8px',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              color: 'var(--text-primary)',
+              minHeight: '34px',
+            }}
+          >
+            <option value="auto">{t.langAuto}</option>
+            <option value="zh-Hant">繁體中文</option>
+            <option value="zh-Hans">简体中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+          </select>
         </div>
 
         <div className="header-actions">
@@ -1202,23 +1255,23 @@ export function App() {
               }}
             >
               <Smartphone size={18} />
-              {installPlatform === 'ios' ? '安裝到主畫面' : '安裝 App'}
+              {installPlatform === 'ios' ? t.installIos : t.installApp}
             </button>
           )}
 
           <button type="button" className="btn btn-primary" onClick={handlePickFolder}>
             <FolderOpen size={20} />
-            選擇本地資料夾
+            {t.pickFolder}
           </button>
 
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => multiFileInputRef.current?.click()}
-            title="手機或 Safari 無法選取整個資料夾時，可直接多選音樂檔案"
+            title={t.pickFilesTitle}
           >
             <FileAudio size={18} />
-            選擇音樂檔
+            {t.pickFiles}
           </button>
 
           <button
@@ -1226,20 +1279,20 @@ export function App() {
             className="btn btn-secondary btn-sm"
             onClick={handleExportBackup}
             disabled={tracks.length === 0 && folders.length === 0}
-            title="匯出歌單結構、自訂歌名與音量設定 (JSON)"
+            title={t.exportBackupTitle}
           >
             <Download size={18} />
-            匯出備份
+            {t.exportBackup}
           </button>
 
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => importJsonRef.current?.click()}
-            title="從 JSON 備份還原歌單與設定"
+            title={t.importBackupTitle}
           >
             <Upload size={18} />
-            匯入還原
+            {t.importBackup}
           </button>
         </div>
       </header>
@@ -1249,21 +1302,19 @@ export function App() {
         <div className="reauth-banner">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <AlertTriangle size={22} />
-            <span>
-              部分歌曲目前找不到本地音訊快取，請點擊「重新授權資料夾」或重新選擇音樂檔案以恢復播放。
-            </span>
+            <span>{t.reauthBanner}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleReauthorizeHandles}>
               <RefreshCw size={17} />
-              重新授權資料夾
+              {t.reauthBtn}
             </button>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setReauthDismissed(true)}
             >
-              暫時關閉
+              {t.dismissBtn}
             </button>
           </div>
         </div>
@@ -1288,7 +1339,7 @@ export function App() {
             style={{ padding: '2px 8px' }}
             onClick={() => setStatusMessage(null)}
           >
-            關閉
+            {t.closeBtn}
           </button>
         </div>
       )}
@@ -1331,11 +1382,12 @@ export function App() {
             <div className="playlist-header-top">
               <div>
                 <h1 className="playlist-title">
-                  {activeFolder ? activeFolder.name : '全部本地曲庫'}
+                  {activeFolder ? activeFolder.name : t.allLibrary}
                 </h1>
                 <div style={{ color: 'var(--text-muted)', marginTop: '4px' }}>
-                  共 {displayedTracks.length} 首曲目
-                  {avgLoudnessDb !== null && ` • 歌單平均響度：${avgLoudnessDb} dBFS`}
+                  {formatMsg(t.trackCountText, { count: displayedTracks.length })}
+                  {avgLoudnessDb !== null &&
+                    ` ${formatMsg(t.avgLoudnessText, { db: avgLoudnessDb })}`}
                 </div>
               </div>
 
@@ -1344,13 +1396,13 @@ export function App() {
                   type="button"
                   className={`btn btn-sm ${playQueueTracks.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setPlayQueueOpen(true)}
-                  title="查看或拖曳排序播放清單"
+                  title={t.playQueueBtnTitle}
                 >
                   <ListMusic size={18} />
                   <span>
                     {playQueueTracks.length > 0
-                      ? `播放清單 (${playQueueTracks.length})`
-                      : '播放清單 (空)'}
+                      ? formatMsg(t.playQueueBtn, { count: playQueueTracks.length })
+                      : t.playQueueEmptyBtn}
                   </span>
                 </button>
 
@@ -1360,7 +1412,7 @@ export function App() {
                   onClick={() => setShowLoudnessSettings((v) => !v)}
                 >
                   <Sliders size={18} />
-                  <span>響度與音量設定</span>
+                  <span>{t.loudnessSettingsBtn}</span>
                   {showLoudnessSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
 
@@ -1368,10 +1420,10 @@ export function App() {
                   type="button"
                   className={`btn btn-sm ${lockscreenDirectMode ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={handleToggleLockscreenDirectMode}
-                  title="開啟後使用原生音訊通道播放，解決 iPhone/iPad 鎖屏靜音問題"
+                  title={t.lockscreenTitle}
                 >
                   <Lock size={18} />
-                  <span>{lockscreenDirectMode ? '鎖屏有聲：開' : '鎖屏有聲：關'}</span>
+                  <span>{lockscreenDirectMode ? t.lockscreenOn : t.lockscreenOff}</span>
                 </button>
 
                 {'wakeLock' in navigator && (
@@ -1379,10 +1431,10 @@ export function App() {
                     type="button"
                     className={`btn btn-sm ${keepScreenAwake ? 'btn-primary' : 'btn-secondary'}`}
                     onClick={() => setKeepScreenAwake((v) => !v)}
-                    title="播放時保持螢幕常亮，避免手機自動熄屏中斷播放"
+                    title={t.wakeLockTitle}
                   >
                     <Sun size={18} />
-                    <span>{keepScreenAwake ? '防熄屏：開' : '防熄屏：關'}</span>
+                    <span>{keepScreenAwake ? t.wakeLockOn : t.wakeLockOff}</span>
                   </button>
                 )}
 
@@ -1393,7 +1445,7 @@ export function App() {
                     onClick={() => setClearLibraryOpen(true)}
                   >
                     <Trash2 size={18} />
-                    <span>清除全部曲庫</span>
+                    <span>{t.clearLibraryBtn}</span>
                   </button>
                 )}
               </div>
@@ -1408,7 +1460,7 @@ export function App() {
                   disabled={isAnalyzing || displayedTracks.length === 0}
                 >
                   <Activity size={18} />
-                  {isAnalyzing ? '響度分析中...' : '分析 / 重新分析響度'}
+                  {isAnalyzing ? t.analyzingBtn : t.analyzeBtn}
                 </button>
 
                 {activeFolder && (
@@ -1428,12 +1480,12 @@ export function App() {
                         onChange={() => handleFolderNormalizeToggle(activeFolder.id)}
                         style={{ width: '20px', height: '20px', accentColor: 'var(--accent)' }}
                       />
-                      <span>套用歌單平均音量平衡（防爆音限幅保護）</span>
+                      <span>{t.normalizeLabel}</span>
                     </label>
 
                     <div className="track-volume-group">
                       <Sliders size={18} color="var(--accent-indigo)" />
-                      <span style={{ fontWeight: 600 }}>歌單平均偏移</span>
+                      <span style={{ fontWeight: 600 }}>{t.playlistOffsetLabel}</span>
                       <input
                         type="range"
                         min={-12}
@@ -1454,7 +1506,7 @@ export function App() {
                         className="btn-ghost"
                         style={{ padding: '4px' }}
                         onClick={() => handleFolderOffsetChange(activeFolder.id, 0)}
-                        title="重設為 0 dB"
+                        title={t.reset0DbTitle}
                       >
                         <RotateCcw size={16} />
                       </button>
@@ -1597,7 +1649,8 @@ export function App() {
         onRemoveTrack={handleRemoveFromPlayQueue}
         onClearQueue={handleClearPlayQueue}
       />
-    </div>
+      </div>
+    </I18nContext.Provider>
   );
 }
 

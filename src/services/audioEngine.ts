@@ -313,11 +313,11 @@ class AudioEngine {
     this.applyVolumes();
   }
 
-  public setMediaSessionMetadata(title: string, album: string): void {
+  public setMediaSessionMetadata(title: string, album: string, artist = 'Audio Play'): void {
     if (!('mediaSession' in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
-      artist: 'Audio Play 本地音樂',
+      artist,
       album,
     });
   }
