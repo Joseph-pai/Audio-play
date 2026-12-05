@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Folder, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Trash2, X } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
 
 interface FolderModalProps {
@@ -549,9 +549,16 @@ interface PlayQueueModalProps {
   currentTrackId: string | null;
   onClose: () => void;
   onPlayTrack: (track: Track) => void;
-  onMoveTrack: (trackId: string, direction: 'up' | 'down') => void;
+  onReorderTrack: (fromTrackId: string, toTrackId: string) => void;
   onRemoveTrack: (trackId: string) => void;
   onClearQueue: () => void;
+}
+
+function formatQueueDuration(sec: number | null): string {
+  if (!sec || !Number.isFinite(sec)) return '--:--';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 export const PlayQueueModal: React.FC<PlayQueueModalProps> = ({
@@ -560,123 +567,212 @@ export const PlayQueueModal: React.FC<PlayQueueModalProps> = ({
   currentTrackId,
   onClose,
   onPlayTrack,
-  onMoveTrack,
+  onReorderTrack,
   onRemoveTrack,
   onClearQueue,
 }) => {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
   if (!isOpen) return null;
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingId) return;
+    const y = e.clientY;
+    for (const track of queueTracks) {
+      if (track.id === draggingId) continue;
+      const el = rowRefs.current.get(track.id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom) {
+        onReorderTrack(draggingId, track.id);
+        break;
+      }
+    }
+  };
+
+  const stopDragging = () => {
+    setDraggingId(null);
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '580px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-          <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <ListMusic size={22} color="var(--accent)" />
-            目前播放清單 ({queueTracks.length} 首)
-          </h2>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+      <div
+        className="modal-card"
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth: '560px', padding: '18px' }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            paddingBottom: '12px',
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <ListMusic size={22} color="var(--accent)" style={{ flexShrink: 0 }} />
+            <h2 style={{ margin: 0, fontSize: '1.25rem', whiteSpace: 'nowrap' }}>
+              目前播放清單
+            </h2>
+            <span className="folder-meta-badge">{queueTracks.length} 首</span>
+          </div>
+
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
             {queueTracks.length > 0 && (
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
                 onClick={onClearQueue}
               >
-                <Trash2 size={16} />
+                <Trash2 size={15} />
                 清空
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="關閉">
               <X size={20} />
             </button>
           </div>
         </div>
 
         {queueTracks.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-            播放清單目前為空。您可以在歌曲列點擊勾選框後按「加入播放清單」，播放器將依序播放清單中的歌曲。
+          <p style={{ margin: '8px 0', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            播放清單目前為空。請在歌曲列點擊勾選框後按「加入播放清單」，播放器將依序播放清單中的歌曲。
           </p>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {queueTracks.map((track, idx) => {
-              const title = track.customTitle ?? track.parsedTitle;
-              const isCurrent = track.id === currentTrackId;
-              return (
-                <div
-                  key={track.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    background: isCurrent ? 'var(--bg-active)' : 'var(--bg-primary)',
-                    border: `1px solid ${isCurrent ? 'var(--accent)' : 'var(--border-subtle)'}`,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrack(track)}
+          <>
+            <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+              按住左側拖曳把手上下滑動即可調整播放順序，點擊歌名立即播放。
+            </div>
+
+            <div
+              onPointerMove={handlePointerMove}
+              onPointerUp={stopDragging}
+              onPointerCancel={stopDragging}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                maxHeight: '56dvh',
+                overflowY: 'auto',
+                paddingRight: '2px',
+              }}
+            >
+              {queueTracks.map((track, idx) => {
+                const title = track.customTitle ?? track.parsedTitle;
+                const isCurrent = track.id === currentTrackId;
+                const isDragging = track.id === draggingId;
+
+                return (
+                  <div
+                    key={track.id}
+                    ref={(el) => {
+                      if (el) rowRefs.current.set(track.id, el);
+                      else rowRefs.current.delete(track.id);
+                    }}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
-                      flex: 1,
-                      minWidth: 0,
-                      textAlign: 'left',
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      background: isDragging
+                        ? 'var(--bg-hover)'
+                        : isCurrent
+                          ? 'rgba(56, 189, 248, 0.14)'
+                          : 'var(--bg-primary)',
+                      border: `1px solid ${
+                        isDragging
+                          ? 'var(--accent-pink)'
+                          : isCurrent
+                            ? 'var(--accent)'
+                            : 'var(--border-subtle)'
+                      }`,
+                      boxShadow: isDragging ? '0 8px 20px rgba(0,0,0,0.4)' : 'none',
+                      transition: 'background 0.15s ease, border-color 0.15s ease',
                     }}
                   >
-                    <span style={{ color: 'var(--accent)', fontWeight: 800, minWidth: '24px' }}>
-                      #{idx + 1}
-                    </span>
-                    <Play size={16} color={isCurrent ? 'var(--accent)' : 'var(--text-muted)'} />
-                    <span
+                    <div
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setDraggingId(track.id);
+                      }}
+                      className="drag-handle"
+                      style={{ touchAction: 'none', padding: '6px 4px', flexShrink: 0 }}
+                      title="按住拖曳調整順序"
+                      aria-label="按住拖曳調整順序"
+                    >
+                      <GripVertical size={20} />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrack(track)}
                       style={{
-                        fontWeight: 700,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        flex: 1,
+                        minWidth: 0,
+                        textAlign: 'left',
                       }}
                     >
-                      {title}
-                    </span>
-                  </button>
+                      <span
+                        style={{
+                          fontSize: '0.88rem',
+                          fontWeight: 800,
+                          color: isCurrent ? 'var(--accent)' : 'var(--text-muted)',
+                          minWidth: '24px',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {idx + 1}
+                      </span>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ padding: '4px 8px' }}
-                      disabled={idx === 0}
-                      onClick={() => onMoveTrack(track.id, 'up')}
-                      title="上移"
-                    >
-                      <ArrowUp size={15} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            fontSize: '1rem',
+                            fontWeight: 700,
+                            color: isCurrent ? 'var(--accent)' : 'var(--text-primary)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {title}
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          {formatQueueDuration(track.duration)}
+                          {isCurrent && ' • 播放中'}
+                        </div>
+                      </div>
+
+                      {isCurrent && <Play size={16} color="var(--accent)" style={{ flexShrink: 0 }} />}
                     </button>
+
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ padding: '4px 8px' }}
-                      disabled={idx === queueTracks.length - 1}
-                      onClick={() => onMoveTrack(track.id, 'down')}
-                      title="下移"
-                    >
-                      <ArrowDown size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      style={{ padding: '4px 8px' }}
+                      className="btn-ghost"
+                      style={{
+                        padding: '8px',
+                        borderRadius: '8px',
+                        color: 'var(--text-muted)',
+                        flexShrink: 0,
+                      }}
                       onClick={() => onRemoveTrack(track.id)}
                       title="從播放清單移除"
+                      aria-label="從播放清單移除"
                     >
-                      <Trash2 size={15} />
+                      <X size={18} />
                     </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
     </div>

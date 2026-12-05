@@ -1010,14 +1010,15 @@ export function App() {
     });
   };
 
-  const handleMoveInPlayQueue = (trackId: string, direction: 'up' | 'down') => {
+  const handleReorderPlayQueue = (fromTrackId: string, toTrackId: string) => {
+    if (fromTrackId === toTrackId) return;
     setPlayQueueIds((prev) => {
-      const idx = prev.indexOf(trackId);
-      if (idx === -1) return prev;
-      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const fromIdx = prev.indexOf(fromTrackId);
+      const toIdx = prev.indexOf(toTrackId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
       const next = [...prev];
-      [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
       void db.saveSetting('playQueueIds', next);
       return next;
     });
@@ -1497,7 +1498,7 @@ export function App() {
           currentTrackIdRef.current = null;
           void playTrack(t);
         }}
-        onMoveTrack={handleMoveInPlayQueue}
+        onReorderTrack={handleReorderPlayQueue}
         onRemoveTrack={handleRemoveFromPlayQueue}
         onClearQueue={handleClearPlayQueue}
       />
