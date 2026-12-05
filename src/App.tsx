@@ -7,6 +7,7 @@ import {
   Download,
   FileAudio,
   FolderOpen,
+  Lock,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -51,6 +52,7 @@ import {
   ImportAsPlaylistModal,
   InstallGuideModal,
   type InstallPlatform,
+  PlayQueueModal,
   RenameTrackModal,
 } from './components/Modals';
 
@@ -68,6 +70,8 @@ export function App() {
   const [selectedFolderId, setSelectedFolderId] = useState<string>(ALL_LIBRARY_ID);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [playQueueIds, setPlayQueueIds] = useState<string[]>([]);
+  const [playQueueOpen, setPlayQueueOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -81,6 +85,7 @@ export function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showLoudnessSettings, setShowLoudnessSettings] = useState(false);
   const [keepScreenAwake, setKeepScreenAwake] = useState(false);
+  const [lockscreenDirectMode, setLockscreenDirectMode] = useState(false);
   const [reauthDismissed, setReauthDismissed] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
@@ -147,19 +152,19 @@ export function App() {
   const displayedTracksRef = useRef(displayedTracks);
   displayedTracksRef.current = displayedTracks;
 
-  const selectedPlaybackTracks = useMemo(() => {
-    if (selectedIds.length === 0) return [];
+  const playQueueTracks = useMemo(() => {
+    if (playQueueIds.length === 0) return [];
     const byId = new Map(tracks.map((t) => [t.id, t]));
     const ordered: Track[] = [];
-    for (const id of selectedIds) {
+    for (const id of playQueueIds) {
       const t = byId.get(id);
       if (t) ordered.push(t);
     }
     return ordered;
-  }, [selectedIds, tracks]);
+  }, [playQueueIds, tracks]);
 
-  const selectedPlaybackTracksRef = useRef(selectedPlaybackTracks);
-  selectedPlaybackTracksRef.current = selectedPlaybackTracks;
+  const playQueueTracksRef = useRef(playQueueTracks);
+  playQueueTracksRef.current = playQueueTracks;
 
   const currentTrack = useMemo(
     () => tracks.find((t) => t.id === currentTrackId) ?? null,
@@ -218,21 +223,32 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles] = await Promise.all([
+      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode] = await Promise.all([
         db.getAllTracks(),
         db.getAllFolders(),
         db.getDirectoryHandles(),
         db.getSetting<PlaybackMode>('playbackMode'),
         db.getAllAudioFiles(),
+        db.getSetting<string[]>('playQueueIds'),
+        db.getSetting<boolean>('lockscreenDirectMode'),
       ]);
       if (!mounted) return;
       setTracks(loadedTracks);
       setFolders(loadedFolders);
       setSavedHandles(handles.map((h) => h.handle));
       if (savedMode) setPlaybackMode(savedMode);
+      if (Array.isArray(savedQueue)) setPlayQueueIds(savedQueue);
       if (cachedFiles.size > 0) {
         setRuntimeFiles(cachedFiles);
       }
+
+      const ua = window.navigator.userAgent;
+      const isIOS =
+        /iPhone|iPad|iPod/i.test(ua) ||
+        (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+      const initialLockMode = savedLockMode !== null ? savedLockMode : isIOS;
+      setLockscreenDirectMode(initialLockMode);
+      void audioEngine.setLockscreenDirectMode(initialLockMode);
 
       // Try silent re-bind if directory handle permission was already granted
       if (handles.length > 0) {
@@ -450,8 +466,8 @@ export function App() {
   const playNext = useCallback(
     (autoFromEnd = false) => {
       const sourceList =
-        selectedPlaybackTracksRef.current.length > 0
-          ? selectedPlaybackTracksRef.current
+        playQueueTracksRef.current.length > 0
+          ? playQueueTracksRef.current
           : displayedTracksRef.current;
       const list = sourceList.filter((t) => runtimeFilesRef.current.has(t.id));
       if (list.length === 0) return;
@@ -466,8 +482,7 @@ export function App() {
       }
 
       let nextIdx = 0;
-      // When user has checked songs, play strictly in selection order unless shuffle is explicitly chosen
-      if (mode === 'shuffle' && list.length > 1 && selectedPlaybackTracksRef.current.length === 0) {
+      if (mode === 'shuffle' && list.length > 1 && playQueueTracksRef.current.length === 0) {
         do {
           nextIdx = Math.floor(Math.random() * list.length);
         } while (nextIdx === curIdx);
@@ -486,8 +501,8 @@ export function App() {
 
   const playPrev = useCallback(() => {
     const sourceList =
-      selectedPlaybackTracksRef.current.length > 0
-        ? selectedPlaybackTracksRef.current
+      playQueueTracksRef.current.length > 0
+        ? playQueueTracksRef.current
         : displayedTracksRef.current;
     const list = sourceList.filter((t) => runtimeFilesRef.current.has(t.id));
     if (list.length === 0) return;
@@ -974,6 +989,58 @@ export function App() {
     void db.saveSetting('playbackMode', next);
   };
 
+  // Play Queue handlers
+  const handleAddToPlayQueue = (trackIdsToAdd: string[]) => {
+    if (trackIdsToAdd.length === 0) return;
+    setPlayQueueIds((prev) => {
+      const existing = new Set(prev);
+      const next = [...prev, ...trackIdsToAdd.filter((id) => !existing.has(id))];
+      void db.saveSetting('playQueueIds', next);
+      return next;
+    });
+    setSelectedIds([]);
+    setStatusMessage(`已加入播放清單（目前共 ${new Set([...playQueueIds, ...trackIdsToAdd]).size} 首）`);
+  };
+
+  const handleRemoveFromPlayQueue = (trackId: string) => {
+    setPlayQueueIds((prev) => {
+      const next = prev.filter((id) => id !== trackId);
+      void db.saveSetting('playQueueIds', next);
+      return next;
+    });
+  };
+
+  const handleMoveInPlayQueue = (trackId: string, direction: 'up' | 'down') => {
+    setPlayQueueIds((prev) => {
+      const idx = prev.indexOf(trackId);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+      void db.saveSetting('playQueueIds', next);
+      return next;
+    });
+  };
+
+  const handleClearPlayQueue = () => {
+    setPlayQueueIds([]);
+    void db.saveSetting('playQueueIds', []);
+    setStatusMessage('已清空播放清單');
+  };
+
+  const handleToggleLockscreenDirectMode = async () => {
+    const next = !lockscreenDirectMode;
+    setLockscreenDirectMode(next);
+    await db.saveSetting('lockscreenDirectMode', next);
+    await audioEngine.setLockscreenDirectMode(next);
+    setStatusMessage(
+      next
+        ? '已開啟「鎖屏有聲模式」（使用原生音訊輸出，關閉螢幕仍可持續發聲）'
+        : '已切換為「Web Audio 音效模式」（支援即時頻譜與 200% 增益）'
+    );
+  };
+
   const avgLoudnessDb = useMemo(
     () => (activeFolder ? getPlaylistAverageLoudnessDb(displayedTracks) : null),
     [activeFolder, displayedTracks]
@@ -1202,6 +1269,16 @@ export function App() {
                   {showLoudnessSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                 </button>
 
+                <button
+                  type="button"
+                  className={`btn btn-sm ${lockscreenDirectMode ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={handleToggleLockscreenDirectMode}
+                  title="開啟後使用原生音訊通道播放，解決 iPhone/iPad 鎖屏靜音問題"
+                >
+                  <Lock size={18} />
+                  {lockscreenDirectMode ? '鎖屏有聲：開' : '鎖屏有聲：關'}
+                </button>
+
                 {'wakeLock' in navigator && (
                   <button
                     type="button"
@@ -1302,6 +1379,7 @@ export function App() {
             activeFolder={activeFolder}
             searchQuery={searchQuery}
             selectedIds={selectedIds}
+            playQueueIds={playQueueIds}
             onSearchChange={setSearchQuery}
             onToggleSelect={(id) =>
               setSelectedIds((prev) =>
@@ -1325,6 +1403,7 @@ export function App() {
             onRemoveFromFolder={handleRemoveFromActiveFolder}
             onMoveTrackInFolder={handleMoveTrackInFolder}
             onReorderTrackInFolder={handleReorderTrackInFolder}
+            onAddToPlayQueue={handleAddToPlayQueue}
           />
         </main>
       </div>
@@ -1337,17 +1416,18 @@ export function App() {
         currentTime={currentTime}
         duration={duration}
         playbackMode={playbackMode}
-        selectedCount={selectedIds.length}
+        playQueueCount={playQueueTracks.length}
         hasPlayableTracks={
-          selectedPlaybackTracks.some((t) => runtimeFiles.has(t.id)) ||
+          playQueueTracks.some((t) => runtimeFiles.has(t.id)) ||
           displayedTracks.some((t) => runtimeFiles.has(t.id))
         }
+        onOpenPlayQueue={() => setPlayQueueOpen(true)}
         onTogglePlay={() => {
           if (currentTrack) {
             void audioEngine.togglePlayPause();
           } else {
             const firstPlayable =
-              selectedPlaybackTracks.find((t) => runtimeFiles.has(t.id)) ??
+              playQueueTracks.find((t) => runtimeFiles.has(t.id)) ??
               displayedTracks.find((t) => runtimeFiles.has(t.id));
             if (firstPlayable) void playTrack(firstPlayable);
           }
@@ -1406,6 +1486,20 @@ export function App() {
         libraryCount={libraryTracks.length}
         onClose={() => setClearLibraryOpen(false)}
         onConfirm={handleClearLibrary}
+      />
+
+      <PlayQueueModal
+        isOpen={playQueueOpen}
+        queueTracks={playQueueTracks}
+        currentTrackId={currentTrackId}
+        onClose={() => setPlayQueueOpen(false)}
+        onPlayTrack={(t) => {
+          currentTrackIdRef.current = null;
+          void playTrack(t);
+        }}
+        onMoveTrack={handleMoveInPlayQueue}
+        onRemoveTrack={handleRemoveFromPlayQueue}
+        onClearQueue={handleClearPlayQueue}
       />
     </div>
   );

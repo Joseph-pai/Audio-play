@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Folder, PlusSquare, RotateCcw, Share, Smartphone, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Folder, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Trash2, X } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
 
 interface FolderModalProps {
@@ -538,6 +538,146 @@ export const ClearLibraryConfirmModal: React.FC<ClearLibraryConfirmModalProps> =
             確定清除曲庫
           </button>
         </div>
+      </div>
+    </div>
+  );
+};
+
+interface PlayQueueModalProps {
+  isOpen: boolean;
+  queueTracks: Track[];
+  currentTrackId: string | null;
+  onClose: () => void;
+  onPlayTrack: (track: Track) => void;
+  onMoveTrack: (trackId: string, direction: 'up' | 'down') => void;
+  onRemoveTrack: (trackId: string) => void;
+  onClearQueue: () => void;
+}
+
+export const PlayQueueModal: React.FC<PlayQueueModalProps> = ({
+  isOpen,
+  queueTracks,
+  currentTrackId,
+  onClose,
+  onPlayTrack,
+  onMoveTrack,
+  onRemoveTrack,
+  onClearQueue,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '580px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <ListMusic size={22} color="var(--accent)" />
+            目前播放清單 ({queueTracks.length} 首)
+          </h2>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            {queueTracks.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={onClearQueue}
+              >
+                <Trash2 size={16} />
+                清空
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        {queueTracks.length === 0 ? (
+          <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            播放清單目前為空。您可以在歌曲列點擊勾選框後按「加入播放清單」，播放器將依序播放清單中的歌曲。
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {queueTracks.map((track, idx) => {
+              const title = track.customTitle ?? track.parsedTitle;
+              const isCurrent = track.id === currentTrackId;
+              return (
+                <div
+                  key={track.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    background: isCurrent ? 'var(--bg-active)' : 'var(--bg-primary)',
+                    border: `1px solid ${isCurrent ? 'var(--accent)' : 'var(--border-subtle)'}`,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(track)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flex: 1,
+                      minWidth: 0,
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ color: 'var(--accent)', fontWeight: 800, minWidth: '24px' }}>
+                      #{idx + 1}
+                    </span>
+                    <Play size={16} color={isCurrent ? 'var(--accent)' : 'var(--text-muted)'} />
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {title}
+                    </span>
+                  </button>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '4px 8px' }}
+                      disabled={idx === 0}
+                      onClick={() => onMoveTrack(track.id, 'up')}
+                      title="上移"
+                    >
+                      <ArrowUp size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '4px 8px' }}
+                      disabled={idx === queueTracks.length - 1}
+                      onClick={() => onMoveTrack(track.id, 'down')}
+                      title="下移"
+                    >
+                      <ArrowDown size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      style={{ padding: '4px 8px' }}
+                      onClick={() => onRemoveTrack(track.id)}
+                      title="從播放清單移除"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

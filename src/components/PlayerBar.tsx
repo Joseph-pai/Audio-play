@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ListMusic,
   Pause,
   Play,
   Repeat,
@@ -21,8 +22,9 @@ interface PlayerBarProps {
   currentTime: number;
   duration: number;
   playbackMode: PlaybackMode;
-  selectedCount: number;
+  playQueueCount: number;
   hasPlayableTracks: boolean;
+  onOpenPlayQueue: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -47,8 +49,9 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   currentTime,
   duration,
   playbackMode,
-  selectedCount,
+  playQueueCount,
   hasPlayableTracks,
+  onOpenPlayQueue,
   onTogglePlay,
   onPrev,
   onNext,
@@ -93,20 +96,25 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           </div>
           <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span>{activeFolder ? `歌單：${activeFolder.name}` : '全部本地曲庫'}</span>
-            {selectedCount > 0 && (
-              <span
-                style={{
-                  color: 'var(--accent)',
-                  fontWeight: 700,
-                  background: 'var(--accent-soft)',
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  fontSize: '0.82rem',
-                }}
-              >
-                已選 {selectedCount} 首 • 依序播放
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={onOpenPlayQueue}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                color: playQueueCount > 0 ? 'var(--accent)' : 'var(--text-secondary)',
+                fontWeight: 700,
+                background: playQueueCount > 0 ? 'var(--accent-soft)' : 'rgba(148, 163, 184, 0.14)',
+                padding: '2px 9px',
+                borderRadius: '999px',
+                fontSize: '0.82rem',
+              }}
+              title="查看或編輯播放清單"
+            >
+              <ListMusic size={14} />
+              <span>{playQueueCount > 0 ? `播放清單 (${playQueueCount})` : '播放清單 (空)'}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -130,7 +138,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={onPrev}
-            disabled={!currentTrack && selectedCount === 0}
+            disabled={!currentTrack && playQueueCount === 0}
             aria-label="上一首"
           >
             <SkipBack size={22} />
@@ -151,7 +159,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={onNext}
-            disabled={!currentTrack && selectedCount === 0}
+            disabled={!currentTrack && playQueueCount === 0}
             aria-label="下一首"
           >
             <SkipForward size={22} />

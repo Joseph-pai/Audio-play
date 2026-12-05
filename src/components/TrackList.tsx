@@ -5,6 +5,7 @@ import {
   CheckSquare,
   FolderInput,
   GripVertical,
+  ListPlus,
   Music,
   Pause,
   Pencil,
@@ -27,6 +28,7 @@ interface TrackListProps {
   activeFolder: PlaylistFolder | null;
   searchQuery: string;
   selectedIds: string[];
+  playQueueIds: string[];
   onSearchChange: (q: string) => void;
   onToggleSelect: (id: string) => void;
   onSelectAll: (visibleIds: string[]) => void;
@@ -40,6 +42,7 @@ interface TrackListProps {
   onRemoveFromFolder: (trackIds: string[]) => void;
   onMoveTrackInFolder: (trackId: string, direction: 'up' | 'down') => void;
   onReorderTrackInFolder: (fromTrackId: string, toTrackId: string) => void;
+  onAddToPlayQueue: (trackIds: string[]) => void;
 }
 
 function formatDuration(sec: number | null): string {
@@ -57,6 +60,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   isFolderView,
   searchQuery,
   selectedIds,
+  playQueueIds,
   onSearchChange,
   onToggleSelect,
   onSelectAll,
@@ -70,10 +74,12 @@ export const TrackList: React.FC<TrackListProps> = ({
   onRemoveFromFolder,
   onMoveTrackInFolder,
   onReorderTrackInFolder,
+  onAddToPlayQueue,
 }) => {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const canReorder = isFolderView && searchQuery.trim() === '';
+  const playQueueSet = useMemo(() => new Set(playQueueIds), [playQueueIds]);
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return tracks;
@@ -130,6 +136,15 @@ export const TrackList: React.FC<TrackListProps> = ({
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
+                onClick={() => onAddToPlayQueue(selectedIds)}
+              >
+                <ListPlus size={18} />
+                加入播放清單 ({selectedIds.length})
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
                 onClick={() => onOpenAssignModal(selectedIds)}
               >
                 <FolderInput size={18} />
@@ -365,66 +380,80 @@ export const TrackList: React.FC<TrackListProps> = ({
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => onRenameTrack(track)}
-                    title="編輯顯示歌名"
-                  >
-                    <Pencil size={16} />
-                    改名
-                  </button>
+                    {isSelected && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => onAddToPlayQueue([track.id])}
+                          title="加入下方播放器待播清單"
+                        >
+                          <ListPlus size={16} />
+                          {playQueueSet.has(track.id) ? '已在播放清單' : '加入播放清單'}
+                        </button>
 
-                  {!isFolderView && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => onOpenAssignModal([track.id])}
-                      title="歸類到歌單文件夾"
-                    >
-                      <FolderInput size={16} />
-                      歸類
-                    </button>
-                  )}
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onRenameTrack(track)}
+                          title="編輯顯示歌名"
+                        >
+                          <Pencil size={16} />
+                          改名
+                        </button>
 
-                  {canReorder && (
-                    <div style={{ display: 'inline-flex', gap: '4px' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ padding: '6px 8px' }}
-                        disabled={index === 0}
-                        onClick={() => onMoveTrackInFolder(track.id, 'up')}
-                        title="上移一位"
-                        aria-label="上移一位"
-                      >
-                        <ArrowUp size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ padding: '6px 8px' }}
-                        disabled={index === filteredTracks.length - 1}
-                        onClick={() => onMoveTrackInFolder(track.id, 'down')}
-                        title="下移一位"
-                        aria-label="下移一位"
-                      >
-                        <ArrowDown size={16} />
-                      </button>
-                    </div>
-                  )}
+                        {!isFolderView && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onOpenAssignModal([track.id])}
+                            title="歸類到歌單文件夾"
+                          >
+                            <FolderInput size={16} />
+                            歸類
+                          </button>
+                        )}
 
-                  {isFolderView && (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => onRemoveFromFolder([track.id])}
-                      title="從此歌單移除"
-                    >
-                      <Trash2 size={16} />
-                      移出
-                    </button>
-                  )}
+                        {canReorder && (
+                          <div style={{ display: 'inline-flex', gap: '4px' }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ padding: '6px 8px' }}
+                              disabled={index === 0}
+                              onClick={() => onMoveTrackInFolder(track.id, 'up')}
+                              title="上移一位"
+                              aria-label="上移一位"
+                            >
+                              <ArrowUp size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ padding: '6px 8px' }}
+                              disabled={index === filteredTracks.length - 1}
+                              onClick={() => onMoveTrackInFolder(track.id, 'down')}
+                              title="下移一位"
+                              aria-label="下移一位"
+                            >
+                              <ArrowDown size={16} />
+                            </button>
+                          </div>
+                        )}
+
+                        {isFolderView && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => onRemoveFromFolder([track.id])}
+                            title="從此歌單移除"
+                          >
+                            <Trash2 size={16} />
+                            移出
+                          </button>
+                        )}
+                      </>
+                    )}
                 </div>
               </div>
             );
