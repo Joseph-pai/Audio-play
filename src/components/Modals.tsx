@@ -409,16 +409,20 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
 interface ImportAsPlaylistModalProps {
   isOpen: boolean;
   defaultName: string;
+  activeFolderName: string | null;
   trackCount: number;
   onClose: () => void;
+  onAddToCurrentFolder: () => void;
   onConfirm: (playlistName: string) => void;
 }
 
 export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
   isOpen,
   defaultName,
+  activeFolderName,
   trackCount,
   onClose,
+  onAddToCurrentFolder,
   onConfirm,
 }) => {
   const [name, setName] = useState(defaultName);
@@ -435,7 +439,7 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Folder size={22} color="var(--accent)" />
-            直接匯入為歌單？
+            匯入歌單選項
           </h2>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={20} />
@@ -443,23 +447,41 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
         </div>
 
         <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          已從本地資料夾掃描到 <strong>{trackCount}</strong> 首音頻檔案。是否直接匯入為同名歌單（若已存在同名歌單將自動合併），您之後可隨時修改歌單名稱：
+          已匯入 <strong>{trackCount}</strong> 首音頻檔案至全部本地曲庫。您可以選擇加入目前歌單，或建立／合併至指定歌單（之後皆可再修改名稱）：
         </p>
 
-        <input
-          className="text-input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="輸入歌單名稱"
-        />
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            僅匯入全部曲庫
-          </button>
+        {activeFolderName && (
           <button
             type="button"
             className="btn btn-primary"
+            style={{ width: '100%' }}
+            onClick={() => {
+              onAddToCurrentFolder();
+              onClose();
+            }}
+          >
+            <Check size={18} />
+            加入目前歌單「{activeFolderName}」
+          </button>
+        )}
+
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontWeight: 600 }}>
+          <span>{activeFolderName ? '或建立／匯入其他歌單：' : '建立／匯入歌單名稱：'}</span>
+          <input
+            className="text-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="輸入歌單名稱（例如：開車歌單、最愛單曲）"
+          />
+        </label>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            僅保留於全部曲庫
+          </button>
+          <button
+            type="button"
+            className={activeFolderName ? 'btn btn-secondary' : 'btn btn-primary'}
             disabled={!name.trim()}
             onClick={() => {
               onConfirm(name.trim());
@@ -467,7 +489,7 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
             }}
           >
             <Check size={18} />
-            匯入為歌單
+            建立／匯入歌單
           </button>
         </div>
       </div>

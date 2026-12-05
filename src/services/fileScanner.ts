@@ -153,6 +153,7 @@ export function mergeScannedTracks(
 ): {
   mergedTracks: Track[];
   runtimeFiles: Map<string, File>;
+  resolvedTrackIds: string[];
 } {
   const byId = new Map<string, Track>();
   const byNameSize = new Map<string, Track>();
@@ -163,6 +164,7 @@ export function mergeScannedTracks(
   }
 
   const runtimeFiles = new Map<string, File>();
+  const resolvedTrackIds: string[] = [];
   const now = Date.now();
 
   for (const item of scanned) {
@@ -175,12 +177,17 @@ export function mergeScannedTracks(
       if (item.file) {
         runtimeFiles.set(matched.id, item.file);
       }
+      const keepExistingFolderPath =
+        matched.relativePath.includes('/') && !item.relativePath.includes('/');
       byId.set(matched.id, {
         ...matched,
-        relativePath: item.relativePath || matched.relativePath,
+        relativePath: keepExistingFolderPath
+          ? matched.relativePath
+          : item.relativePath || matched.relativePath,
         mimeType: item.mimeType || matched.mimeType,
         inLibrary: true,
       });
+      resolvedTrackIds.push(matched.id);
     } else {
       const newTrack: Track = {
         id: item.id,
@@ -203,6 +210,7 @@ export function mergeScannedTracks(
       if (item.file) {
         runtimeFiles.set(newTrack.id, item.file);
       }
+      resolvedTrackIds.push(newTrack.id);
     }
   }
 
@@ -210,5 +218,5 @@ export function mergeScannedTracks(
     (a.customTitle ?? a.parsedTitle).localeCompare(b.customTitle ?? b.parsedTitle, 'zh-Hant')
   );
 
-  return { mergedTracks, runtimeFiles };
+  return { mergedTracks, runtimeFiles, resolvedTrackIds };
 }

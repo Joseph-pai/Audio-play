@@ -298,8 +298,17 @@ export function App() {
   }, []);
 
   const applyScannedItems = useCallback(
-    async (items: ScannedAudioItem[], suggestedFolderName?: string | null) => {
-      const { mergedTracks, runtimeFiles: newFiles } = mergeScannedTracks(
+    async (
+      items: ScannedAudioItem[],
+      suggestedFolderName?: string | null,
+      promptForPlaylist = false
+    ) => {
+      if (items.length === 0) {
+        setStatusMessage('未偵測到支援的音頻格式（支援 MP3、WAV、OGG、FLAC、M4A、AAC、OPUS 等）。');
+        return;
+      }
+
+      const { mergedTracks, runtimeFiles: newFiles, resolvedTrackIds } = mergeScannedTracks(
         tracksRef.current,
         items
       );
@@ -312,18 +321,17 @@ export function App() {
         return next;
       });
       await db.saveTracks(mergedTracks);
-      void db.saveAudioFiles(
+      await db.saveAudioFiles(
         Array.from(newFiles.entries()).map(([id, file]) => ({ id, file }))
       );
       setReauthDismissed(false);
       setStatusMessage(`已掃描並連結 ${items.length} 首音頻檔案`);
 
-      if (suggestedFolderName && items.length > 0) {
-        const scannedIds = items.map((item) => item.id);
+      if (suggestedFolderName || promptForPlaylist) {
         setImportPlaylistPrompt({
           open: true,
-          folderName: suggestedFolderName,
-          trackIds: scannedIds,
+          folderName: suggestedFolderName ?? '',
+          trackIds: resolvedTrackIds,
         });
       }
     },
@@ -375,8 +383,33 @@ export function App() {
     if (!fileList || fileList.length === 0) return;
     const items = scanFileList(fileList);
     const folderName = extractRootFolderName(items);
-    await applyScannedItems(items, folderName);
+    await applyScannedItems(items, folderName, true);
     e.target.value = '';
+  };
+
+  const handleMultiFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const items = scanFileList(fileList);
+    await applyScannedItems(items, null, true);
+    e.target.value = '';
+  };
+
+  const handleAddImportedToCurrentFolder = async () => {
+    if (!activeFolder || importPlaylistPrompt.trackIds.length === 0) return;
+    const mergedIds = Array.from(
+      new Set([...activeFolder.trackIds, ...importPlaylistPrompt.trackIds])
+    );
+    const updated: PlaylistFolder = {
+      ...activeFolder,
+      trackIds: mergedIds,
+      updatedAt: Date.now(),
+    };
+    setFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    await db.saveFolder(updated);
+    setStatusMessage(
+      `已將 ${importPlaylistPrompt.trackIds.length} 首歌曲加入目前歌單「${updated.name}」`
+    );
   };
 
   const handleConfirmImportAsPlaylist = async (playlistName: string) => {
@@ -1081,7 +1114,7 @@ export function App() {
         ref={dirInputRef}
         type="file"
         multiple
-        accept="audio/*"
+        accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm,.aiff,.aif"
         // @ts-expect-error webkitdirectory is supported on modern browsers for folder fallback
         webkitdirectory=""
         directory=""
@@ -1092,9 +1125,9 @@ export function App() {
         ref={multiFileInputRef}
         type="file"
         multiple
-        accept="audio/*"
+        accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm,.aiff,.aif"
         style={{ display: 'none' }}
-        onChange={handleFallbackFileInput}
+        onChange={handleMultiFileInput}
       />
       <input
         ref={importJsonRef}
@@ -1517,8 +1550,10 @@ export function App() {
       <ImportAsPlaylistModal
         isOpen={importPlaylistPrompt.open}
         defaultName={importPlaylistPrompt.folderName}
+        activeFolderName={activeFolder ? activeFolder.name : null}
         trackCount={importPlaylistPrompt.trackIds.length}
         onClose={() => setImportPlaylistPrompt((s) => ({ ...s, open: false }))}
+        onAddToCurrentFolder={handleAddImportedToCurrentFolder}
         onConfirm={handleConfirmImportAsPlaylist}
       />
 
