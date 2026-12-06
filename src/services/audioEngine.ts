@@ -28,10 +28,13 @@ class AudioEngine {
   private freqBins: Uint8Array = new Uint8Array(64);
   private timeDomainData: Float32Array = new Float32Array(256);
   private currentObjectUrl: string | null = null;
+  private currentFile: File | null = null;
   private directEnvelope: Float32Array | null = null;
   private directEnvelopeRate = 10; // slices per second
   private envelopeToken = 0;
   private lastValidTime = 0;
+  private initialDuration = 0;
+  private recoveryAttempts = 0;
   private manualSeekLockUntil = 0;
   private callbacks: AudioEngineCallbacks = {};
   private mediaHandlers: {
@@ -85,6 +88,9 @@ class AudioEngine {
       }
 
       if (cur > 0 && Date.now() > this.manualSeekLockUntil) {
+        if (cur > this.lastValidTime + 5) {
+          this.recoveryAttempts = 0;
+        }
         this.lastValidTime = cur;
       }
 
@@ -95,18 +101,57 @@ class AudioEngine {
       if (!isActive()) return;
       const cur = el.currentTime || 0;
       const dur = el.duration || 0;
+      if (Number.isFinite(dur) && dur > this.initialDuration) {
+        this.initialDuration = dur;
+      }
       this.callbacks.onTimeUpdate?.(cur, dur);
       this.updateMediaSessionPosition(cur, dur);
     });
     el.addEventListener('ended', () => {
       if (!isActive()) return;
       const dur = el.duration || 0;
+      const knownDuration = Math.max(
+        this.initialDuration,
+        Number.isFinite(dur) ? dur : 0
+      );
+
       // Guard against premature 'ended' fired mid-track on large/VBR files
-      if (dur > 15 && this.lastValidTime > 10 && this.lastValidTime < dur - 5) {
-        el.currentTime = this.lastValidTime;
-        void el.play().catch(() => {
-          this.callbacks.onEnded?.();
-        });
+      if (
+        knownDuration > 20 &&
+        this.lastValidTime > 10 &&
+        this.lastValidTime < knownDuration - 8
+      ) {
+        if (this.recoveryAttempts < 2 && this.currentFile) {
+          this.recoveryAttempts++;
+          const resumeAt = Math.min(this.lastValidTime + 0.5, knownDuration - 1);
+          this.manualSeekLockUntil = Date.now() + 2000;
+
+          if (this.currentObjectUrl) {
+            URL.revokeObjectURL(this.currentObjectUrl);
+          }
+          const freshUrl = URL.createObjectURL(this.currentFile);
+          this.currentObjectUrl = freshUrl;
+
+          const onMeta = () => {
+            el.currentTime = resumeAt;
+            void el.play().catch(() => {
+              this.callbacks.onPlayStateChange?.(false);
+              this.callbacks.onError?.(
+                '大音頻檔讀取中斷，已保留目前進度（請點擊播放繼續）。'
+              );
+            });
+          };
+          el.addEventListener('loadedmetadata', onMeta, { once: true });
+          el.src = freshUrl;
+          el.load();
+          return;
+        }
+
+        // Do not skip to next track on premature interruption
+        this.callbacks.onPlayStateChange?.(false);
+        this.callbacks.onError?.(
+          '大音頻檔讀取中斷，已暫停於目前進度（請點擊播放繼續）。'
+        );
         return;
       }
       this.callbacks.onEnded?.();
@@ -256,7 +301,10 @@ class AudioEngine {
 
     const url = URL.createObjectURL(file);
     this.currentObjectUrl = url;
+    this.currentFile = file;
     this.lastValidTime = 0;
+    this.initialDuration = 0;
+    this.recoveryAttempts = 0;
     this.manualSeekLockUntil = 0;
     const el = this.activeAudio;
     el.src = url;
