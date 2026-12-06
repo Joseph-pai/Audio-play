@@ -28,7 +28,6 @@ class AudioEngine {
   private freqBins: Uint8Array = new Uint8Array(64);
   private timeDomainData: Float32Array = new Float32Array(256);
   private currentObjectUrl: string | null = null;
-  private currentFile: File | null = null;
   private directEnvelope: Float32Array | null = null;
   private directEnvelopeRate = 10; // slices per second
   private envelopeToken = 0;
@@ -65,7 +64,7 @@ class AudioEngine {
 
   private createAudioElement(isDirect: boolean): HTMLAudioElement {
     const el = new Audio();
-    el.preload = 'auto';
+    el.preload = 'metadata';
     el.crossOrigin = 'anonymous';
     el.setAttribute('playsinline', 'true');
 
@@ -115,35 +114,23 @@ class AudioEngine {
         Number.isFinite(dur) ? dur : 0
       );
 
-      // Guard against premature 'ended' fired mid-track on large/VBR files
+      // Guard against premature 'ended' fired mid-track on large/VBR files without breaking lockscreen MediaSession
       if (
         knownDuration > 20 &&
         this.lastValidTime > 10 &&
         this.lastValidTime < knownDuration - 8
       ) {
-        if (this.recoveryAttempts < 2 && this.currentFile) {
+        if (this.recoveryAttempts < 2) {
           this.recoveryAttempts++;
           const resumeAt = Math.min(this.lastValidTime + 0.5, knownDuration - 1);
-          this.manualSeekLockUntil = Date.now() + 2000;
-
-          if (this.currentObjectUrl) {
-            URL.revokeObjectURL(this.currentObjectUrl);
-          }
-          const freshUrl = URL.createObjectURL(this.currentFile);
-          this.currentObjectUrl = freshUrl;
-
-          const onMeta = () => {
-            el.currentTime = resumeAt;
-            void el.play().catch(() => {
-              this.callbacks.onPlayStateChange?.(false);
-              this.callbacks.onError?.(
-                '大音頻檔讀取中斷，已保留目前進度（請點擊播放繼續）。'
-              );
-            });
-          };
-          el.addEventListener('loadedmetadata', onMeta, { once: true });
-          el.src = freshUrl;
-          el.load();
+          this.manualSeekLockUntil = Date.now() + 1500;
+          el.currentTime = resumeAt;
+          void el.play().catch(() => {
+            this.callbacks.onPlayStateChange?.(false);
+            this.callbacks.onError?.(
+              '大音頻檔讀取中斷，已保留目前進度（請點擊播放繼續）。'
+            );
+          });
           return;
         }
 
@@ -301,7 +288,6 @@ class AudioEngine {
 
     const url = URL.createObjectURL(file);
     this.currentObjectUrl = url;
-    this.currentFile = file;
     this.lastValidTime = 0;
     this.initialDuration = 0;
     this.recoveryAttempts = 0;
