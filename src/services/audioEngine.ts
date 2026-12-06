@@ -31,6 +31,8 @@ class AudioEngine {
   private directEnvelope: Float32Array | null = null;
   private directEnvelopeRate = 10; // slices per second
   private envelopeToken = 0;
+  private lastValidTime = 0;
+  private manualSeekLockUntil = 0;
   private callbacks: AudioEngineCallbacks = {};
   private mediaHandlers: {
     onPlay: () => void;
@@ -60,7 +62,7 @@ class AudioEngine {
 
   private createAudioElement(isDirect: boolean): HTMLAudioElement {
     const el = new Audio();
-    el.preload = 'metadata';
+    el.preload = 'auto';
     el.crossOrigin = 'anonymous';
     el.setAttribute('playsinline', 'true');
 
@@ -70,6 +72,22 @@ class AudioEngine {
       if (!isActive()) return;
       const cur = el.currentTime || 0;
       const dur = el.duration || 0;
+
+      // Guard against unexpected mobile browser jump-back to 0:00 mid-playback
+      if (
+        Date.now() > this.manualSeekLockUntil &&
+        this.lastValidTime > 12 &&
+        cur < 2 &&
+        !el.paused
+      ) {
+        el.currentTime = this.lastValidTime;
+        return;
+      }
+
+      if (cur > 0 && Date.now() > this.manualSeekLockUntil) {
+        this.lastValidTime = cur;
+      }
+
       this.callbacks.onTimeUpdate?.(cur, dur);
       this.updateMediaSessionPosition(cur, dur);
     });
@@ -82,6 +100,15 @@ class AudioEngine {
     });
     el.addEventListener('ended', () => {
       if (!isActive()) return;
+      const dur = el.duration || 0;
+      // Guard against premature 'ended' fired mid-track on large/VBR files
+      if (dur > 15 && this.lastValidTime > 10 && this.lastValidTime < dur - 5) {
+        el.currentTime = this.lastValidTime;
+        void el.play().catch(() => {
+          this.callbacks.onEnded?.();
+        });
+        return;
+      }
       this.callbacks.onEnded?.();
     });
     el.addEventListener('play', () => {
@@ -229,6 +256,8 @@ class AudioEngine {
 
     const url = URL.createObjectURL(file);
     this.currentObjectUrl = url;
+    this.lastValidTime = 0;
+    this.manualSeekLockUntil = 0;
     const el = this.activeAudio;
     el.src = url;
 
@@ -320,7 +349,10 @@ class AudioEngine {
     if (!Number.isFinite(seconds)) return;
     const el = this.activeAudio;
     const duration = el.duration || 0;
-    el.currentTime = Math.max(0, Math.min(seconds, duration));
+    const target = Math.max(0, Math.min(seconds, duration));
+    this.manualSeekLockUntil = Date.now() + 1000;
+    this.lastValidTime = target;
+    el.currentTime = target;
   }
 
   public setTrackVolume(gain: number, muted: boolean): void {

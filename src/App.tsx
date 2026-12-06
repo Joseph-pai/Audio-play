@@ -79,6 +79,8 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [libraryOrder, setLibraryOrder] = useState<string[]>([]);
+  const libraryOrderRef = useRef(libraryOrder);
+  libraryOrderRef.current = libraryOrder;
   const [playQueueIds, setPlayQueueIds] = useState<string[]>([]);
   const [playQueueOpen, setPlayQueueOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -348,6 +350,23 @@ export function App() {
       await db.saveAudioFiles(
         Array.from(newFiles.entries()).map(([id, file]) => ({ id, file }))
       );
+
+      // Place newly selected tracks at the top (#1) of All Local Library
+      if (resolvedTrackIds.length > 0) {
+        const addedSet = new Set(resolvedTrackIds);
+        const baseOrder =
+          libraryOrderRef.current.length > 0
+            ? libraryOrderRef.current
+            : mergedTracks.map((t) => t.id);
+        const nextOrder = [
+          ...resolvedTrackIds,
+          ...baseOrder.filter((id) => !addedSet.has(id)),
+        ];
+        libraryOrderRef.current = nextOrder;
+        setLibraryOrder(nextOrder);
+        await db.saveSetting('libraryOrder', nextOrder);
+      }
+
       setReauthDismissed(false);
       setStatusMessage(formatMsg(tRef.current.msgScannedCount, { count: items.length }));
 
@@ -434,7 +453,7 @@ export function App() {
     const updatedList: PlaylistFolder[] = currentFolders.map((f) => {
       if (!targetSet.has(f.id)) return f;
       const before = f.trackIds.length;
-      const nextTrackIds = Array.from(new Set([...f.trackIds, ...idsToAdd]));
+      const nextTrackIds = Array.from(new Set([...idsToAdd, ...f.trackIds]));
       addedCountTotal += nextTrackIds.length - before;
       return {
         ...f,
@@ -456,7 +475,7 @@ export function App() {
       );
       if (existing) {
         const before = existing.trackIds.length;
-        existing.trackIds = Array.from(new Set([...existing.trackIds, ...idsToAdd]));
+        existing.trackIds = Array.from(new Set([...idsToAdd, ...existing.trackIds]));
         addedCountTotal += existing.trackIds.length - before;
         existing.updatedAt = now;
         switchToId = existing.id;
@@ -574,6 +593,11 @@ export function App() {
       if (autoFromEnd && mode === 'repeat-one' && curIdx !== -1) {
         audioEngine.seek(0);
         void audioEngine.togglePlayPause();
+        return;
+      }
+
+      if (autoFromEnd && mode === 'sequence' && list.length === 1) {
+        setIsPlaying(false);
         return;
       }
 
@@ -785,14 +809,13 @@ export function App() {
 
   const handleAssignToFolders = async (trackIds: string[], targetFolderIds: string[]) => {
     const targetSet = new Set(targetFolderIds);
-    const trackSet = new Set(trackIds);
 
     const updatedFolders = foldersRef.current.map((folder) => {
       if (trackIds.length === 1) {
-        // Single-track mode: exact membership sync
+        // Single-track mode: exact membership sync (prepend if newly added)
         const hasTrack = folder.trackIds.includes(trackIds[0]);
         if (targetSet.has(folder.id) && !hasTrack) {
-          return { ...folder, trackIds: [...folder.trackIds, trackIds[0]], updatedAt: Date.now() };
+          return { ...folder, trackIds: [trackIds[0], ...folder.trackIds], updatedAt: Date.now() };
         }
         if (!targetSet.has(folder.id) && hasTrack) {
           return {
@@ -803,9 +826,9 @@ export function App() {
         }
         return folder;
       } else {
-        // Batch mode: add selected tracks into checked folders
+        // Batch mode: prepend selected tracks into checked folders
         if (!targetSet.has(folder.id)) return folder;
-        const merged = Array.from(new Set([...folder.trackIds, ...trackSet]));
+        const merged = Array.from(new Set([...trackIds, ...folder.trackIds]));
         return { ...folder, trackIds: merged, updatedAt: Date.now() };
       }
     });
@@ -1108,15 +1131,15 @@ export function App() {
   // Play Queue handlers
   const handleAddToPlayQueue = (trackIdsToAdd: string[]) => {
     if (trackIdsToAdd.length === 0) return;
-    const totalCount = new Set([...playQueueIds, ...trackIdsToAdd]).size;
+    const totalCount = new Set([...trackIdsToAdd, ...playQueueIds]).size;
     setPlayQueueIds((prev) => {
-      const existing = new Set(prev);
-      const next = [...prev, ...trackIdsToAdd.filter((id) => !existing.has(id))];
+      const addSet = new Set(trackIdsToAdd);
+      const next = [...trackIdsToAdd, ...prev.filter((id) => !addSet.has(id))];
       void db.saveSetting('playQueueIds', next);
       return next;
     });
     setSelectedIds([]);
-    setStatusMessage(formatMsg(t.msgAddedToQueue, { count: totalCount }));
+    setStatusMessage(formatMsg(tRef.current.msgAddedToQueue, { count: totalCount }));
   };
 
   const handleRemoveFromPlayQueue = (trackId: string) => {
