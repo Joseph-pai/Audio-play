@@ -117,3 +117,8 @@
 ### Phase 25：大音頻檔提前中斷防跳下一首與鎖屏穩定性平衡
 - [x] **Task 25.1**：記錄 `initialDuration` 真實音檔長度與 `lastValidTime` 斷點防護，恢復 `preload="metadata"` 並改以不破壞鎖屏 MediaSession 的原地續播方式（不呼叫 `el.load()`）
 - [x] **Task 25.2**：將 `IndexedDB` 逐檔安全快取上限放寬至 `150 MB`，兼顧大檔案鎖屏持續播放與防跳曲／防重頭播放
+
+## Phase 26：修復超長音頻鎖屏無聲、假動作電平條與快取上限不足問題
+- [x] **Task 26.1**：移除 `directAudio` 上的 `crossOrigin = 'anonymous'` 設定（僅 `webAudio` 保留），避免 iOS 鎖屏 `AVPlayer` 對超長 `Blob URL` 異常靜音或卡在 `0:00`
+- [x] **Task 26.2**：於 `AudioEngine` 加入 `lastProgressAt`、`isBuffering` 與 `waiting`/`stalled`/`playing` 監聽，`getMeterData()` 僅在時間軸實際前進且未緩衝卡頓時才渲染動態電平條
+- [x] **Task 26.3**：將 `IndexedDB` 單檔快取上限由 `150 MB` 提升至 `350 MB`（保留逐檔 `try/catch` 配額保護），支援 3 小時以上超長音頻本地快取

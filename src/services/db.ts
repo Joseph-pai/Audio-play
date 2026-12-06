@@ -139,7 +139,7 @@ export const db = {
 
   async saveAudioFiles(entries: Array<{ id: string; file: File }>): Promise<void> {
     if (entries.length === 0) return;
-    const MAX_CACHED_AUDIO_BYTES = 150 * 1024 * 1024; // 150 MB per-file cache cap so large files remain available when screen locks
+    const MAX_CACHED_AUDIO_BYTES = 350 * 1024 * 1024; // 350 MB per-file cache cap so long tracks stay available when screen locks
     for (const e of entries) {
       if (e.file.size > MAX_CACHED_AUDIO_BYTES) continue;
       try {

@@ -32,6 +32,8 @@ class AudioEngine {
   private directEnvelopeRate = 10; // slices per second
   private envelopeToken = 0;
   private lastValidTime = 0;
+  private lastProgressAt = 0;
+  private isBuffering = false;
   private initialDuration = 0;
   private recoveryAttempts = 0;
   private manualSeekLockUntil = 0;
@@ -65,7 +67,9 @@ class AudioEngine {
   private createAudioElement(isDirect: boolean): HTMLAudioElement {
     const el = new Audio();
     el.preload = 'metadata';
-    el.crossOrigin = 'anonymous';
+    if (!isDirect) {
+      el.crossOrigin = 'anonymous';
+    }
     el.setAttribute('playsinline', 'true');
 
     const isActive = () => this.lockscreenDirectMode === isDirect;
@@ -90,11 +94,31 @@ class AudioEngine {
         if (cur > this.lastValidTime + 5) {
           this.recoveryAttempts = 0;
         }
+        if (Math.abs(cur - this.lastValidTime) > 0.05) {
+          this.lastProgressAt = Date.now();
+          this.isBuffering = false;
+        }
         this.lastValidTime = cur;
+      } else if (cur > 0) {
+        this.lastProgressAt = Date.now();
+        this.isBuffering = false;
       }
 
       this.callbacks.onTimeUpdate?.(cur, dur);
       this.updateMediaSessionPosition(cur, dur);
+    });
+    el.addEventListener('waiting', () => {
+      if (!isActive()) return;
+      this.isBuffering = true;
+    });
+    el.addEventListener('stalled', () => {
+      if (!isActive()) return;
+      this.isBuffering = true;
+    });
+    el.addEventListener('playing', () => {
+      if (!isActive()) return;
+      this.isBuffering = false;
+      this.lastProgressAt = Date.now();
     });
     el.addEventListener('loadedmetadata', () => {
       if (!isActive()) return;
@@ -289,6 +313,8 @@ class AudioEngine {
     const url = URL.createObjectURL(file);
     this.currentObjectUrl = url;
     this.lastValidTime = 0;
+    this.lastProgressAt = 0;
+    this.isBuffering = false;
     this.initialDuration = 0;
     this.recoveryAttempts = 0;
     this.manualSeekLockUntil = 0;
@@ -467,7 +493,12 @@ class AudioEngine {
 
   public getMeterData(): AudioMeterData {
     if (this.lockscreenDirectMode) {
-      if (this.directAudio.paused) {
+      const stalled =
+        this.directAudio.paused ||
+        this.isBuffering ||
+        this.lastProgressAt === 0 ||
+        Date.now() - this.lastProgressAt > 1500;
+      if (stalled) {
         this.freqBins.fill(0);
         return { rmsLevel: 0, peakLevel: 0, db: -60, bins: this.freqBins };
       }
