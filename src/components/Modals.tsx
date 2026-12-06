@@ -727,6 +727,7 @@ export const PlayQueueModal: React.FC<PlayQueueModalProps> = ({
             </div>
 
             <div
+              className={draggingId ? 'is-dragging-list' : undefined}
               onPointerMove={handlePointerMove}
               onPointerUp={stopDragging}
               onPointerCancel={stopDragging}
@@ -775,11 +776,14 @@ export const PlayQueueModal: React.FC<PlayQueueModalProps> = ({
                   >
                     <div
                       onPointerDown={(e) => {
+                        e.preventDefault();
+                        window.getSelection()?.removeAllRanges();
                         e.currentTarget.setPointerCapture(e.pointerId);
                         setDraggingId(track.id);
                       }}
+                      onContextMenu={(e) => e.preventDefault()}
                       className="drag-handle"
-                      style={{ touchAction: 'none', padding: '6px 4px', flexShrink: 0 }}
+                      style={{ flexShrink: 0 }}
                       title={t.dragReorderTitle}
                       aria-label={t.dragReorderTitle}
                     >

@@ -177,7 +177,7 @@ export const TrackList: React.FC<TrackListProps> = ({
       </div>
 
       <div
-        className="track-list"
+        className={`track-list ${draggingId ? 'is-dragging-list' : ''}`}
         onPointerMove={(e) => {
           if (!canReorder || !draggingId) return;
           const y = e.clientY;
@@ -244,11 +244,13 @@ export const TrackList: React.FC<TrackListProps> = ({
                   {canReorder && (
                     <span
                       className="drag-handle"
-                      style={{ touchAction: 'none' }}
                       onPointerDown={(e) => {
+                        e.preventDefault();
+                        window.getSelection()?.removeAllRanges();
                         e.currentTarget.setPointerCapture(e.pointerId);
                         setDraggingId(track.id);
                       }}
+                      onContextMenu={(e) => e.preventDefault()}
                       title={t.dragReorderTitle}
                       aria-label={t.dragReorderTitle}
                     >

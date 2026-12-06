@@ -122,3 +122,8 @@
 - [x] **Task 26.1**：移除 `directAudio` 上的 `crossOrigin = 'anonymous'` 設定（僅 `webAudio` 保留），避免 iOS 鎖屏 `AVPlayer` 對超長 `Blob URL` 異常靜音或卡在 `0:00`
 - [x] **Task 26.2**：於 `AudioEngine` 加入 `lastProgressAt`、`isBuffering` 與 `waiting`/`stalled`/`playing` 監聽，`getMeterData()` 僅在時間軸實際前進且未緩衝卡頓時才渲染動態電平條
 - [x] **Task 26.3**：將 `IndexedDB` 單檔快取上限由 `150 MB` 提升至 `350 MB`（保留逐檔 `try/catch` 配額保護），支援 3 小時以上超長音頻本地快取
+
+## Phase 27：修復手機端拖曳排序把手長按誤觸選字問題
+- [x] **Task 27.1**：強化 `.drag-handle` 樣式，擴大觸控熱區至 `40×44px`，並加入 `user-select: none`、`-webkit-user-select: none`、`-webkit-touch-callout: none` 與 `touch-action: none`
+- [x] **Task 27.2**：在 `TrackList` 與 `PlayQueueModal` 的拖曳把手上攔截 `onPointerDown` 預設行為（`preventDefault` + 清除選取）與 `onContextMenu`，並於拖曳期間透過 `.is-dragging-list` 鎖定整張列表禁止選字
+
