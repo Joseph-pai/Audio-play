@@ -444,8 +444,14 @@ export const ImportAsPlaylistModal: React.FC<ImportAsPlaylistModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setName(defaultName);
-    setSelectedFolderIds(activeFolderId ? new Set([activeFolderId]) : new Set());
-  }, [defaultName, activeFolderId, isOpen]);
+    const trimmed = defaultName.trim();
+    if (trimmed) {
+      const matched = folders.find((f) => f.name.toLowerCase() === trimmed.toLowerCase());
+      setSelectedFolderIds(matched ? new Set([matched.id]) : new Set());
+    } else {
+      setSelectedFolderIds(activeFolderId ? new Set([activeFolderId]) : new Set());
+    }
+  }, [defaultName, activeFolderId, folders, isOpen]);
 
   if (!isOpen) return null;
 
