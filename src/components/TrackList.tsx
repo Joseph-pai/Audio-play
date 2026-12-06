@@ -12,12 +12,13 @@ import {
   Play,
   RotateCcw,
   Search,
+  Sliders,
   Square,
   Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { PlaylistFolder, Track } from '../types';
+import { isEqModified, type PlaylistFolder, type Track } from '../types';
 import { formatMsg, useI18n } from '../i18n';
 
 interface TrackListProps {
@@ -39,6 +40,7 @@ interface TrackListProps {
   onTrackVolumeChange: (trackId: string, volumeGain: number) => void;
   onToggleTrackMute: (trackId: string) => void;
   onResetTrackVolume: (trackId: string) => void;
+  onOpenTrackEq: (track: Track) => void;
   onOpenAssignModal: (trackIds: string[]) => void;
   onRemoveFromFolder: (trackIds: string[]) => void;
   onMoveTrackInFolder: (trackId: string, direction: 'up' | 'down') => void;
@@ -113,6 +115,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   onTrackVolumeChange,
   onToggleTrackMute,
   onResetTrackVolume,
+  onOpenTrackEq,
   onOpenAssignModal,
   onRemoveFromFolder,
   onMoveTrackInFolder,
@@ -452,6 +455,21 @@ export const TrackList: React.FC<TrackListProps> = ({
                       <RotateCcw size={15} />
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${
+                      isEqModified(track.eqBands, track.eqEnabled ?? true)
+                        ? 'btn-primary'
+                        : 'btn-secondary'
+                    }`}
+                    style={{ minHeight: '34px', padding: '4px 10px' }}
+                    onClick={() => onOpenTrackEq(track)}
+                    title={t.eqModalTitle}
+                  >
+                    <Sliders size={15} />
+                    {t.eqBtn}
+                  </button>
 
                     {isSelected && (
                       <>

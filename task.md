@@ -128,3 +128,8 @@
 - [x] **Task 27.2**：在 `TrackList` 與 `PlayQueueModal` 的拖曳把手上攔截 `onPointerDown` 預設行為（`preventDefault` + 清除選取）與 `onContextMenu`，並於拖曳期間透過 `.is-dragging-list` 鎖定整張列表禁止選字
 - [x] **Task 27.3**：為 `TrackList` 拖曳把手改採非被動（`{ passive: false }`）原生 `touchstart`／`window` `touchmove` 事件流處理手機觸控拖曳，解決頁面捲動至第 4 首之後 iOS Safari 取消 `PointerEvent` 導致無法拖曳的問題
 
+## Phase 28：實作單曲獨立 15 段均衡器 (EQ) 與匯出／匯入支援
+- [x] **Task 28.1**：於 `types.ts` 定義 15 段 EQ 頻段（`20Hz`～`20kHz`）與 `Track`/`BackupTrackMeta` 的 `eqBands`、`eqEnabled` 欄位及安全正規化函式
+- [x] **Task 28.2**：於 `AudioEngine` 的 Web Audio 管線串接 15 個 `BiquadFilterNode`（`lowshelf`、`peaking`、`highshelf`），切歌及即時調整時透過 `setTargetAtTime` 平滑套用
+- [x] **Task 28.3**：新增 `TrackEqModal`（支援單曲開關、重置歸零、5 種預設曲線與鎖屏有聲模式提示），並於 `TrackList` 加入單曲 `EQ` 按鈕與 `App.tsx` JSON 匯出／匯入同步
+

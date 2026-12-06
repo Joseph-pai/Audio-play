@@ -1,4 +1,4 @@
-import type { AudioMeterData } from '../types';
+import { EQ_BANDS, normalizeEqBands, type AudioMeterData } from '../types';
 
 export interface AudioEngineCallbacks {
   onTimeUpdate?: (currentTime: number, duration: number) => void;
@@ -18,12 +18,15 @@ class AudioEngine {
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private trackGainNode: GainNode | null = null;
   private playlistGainNode: GainNode | null = null;
+  private eqFilters: BiquadFilterNode[] = [];
   private compressorNode: DynamicsCompressorNode | null = null;
   private analyserNode: AnalyserNode | null = null;
 
   private currentTrackGain = 1.0;
   private currentTrackMuted = false;
   private currentPlaylistGain = 1.0;
+  private currentEqBands: number[] = normalizeEqBands();
+  private currentEqEnabled = true;
 
   private freqBins: Uint8Array = new Uint8Array(64);
   private timeDomainData: Float32Array = new Float32Array(256);
@@ -243,6 +246,21 @@ class AudioEngine {
       this.trackGainNode = this.ctx.createGain();
       this.playlistGainNode = this.ctx.createGain();
 
+      this.eqFilters = EQ_BANDS.map((band, idx) => {
+        const filter = this.ctx!.createBiquadFilter();
+        if (idx === 0) {
+          filter.type = 'lowshelf';
+        } else if (idx === EQ_BANDS.length - 1) {
+          filter.type = 'highshelf';
+        } else {
+          filter.type = 'peaking';
+          filter.Q.value = 1.4;
+        }
+        filter.frequency.value = band.freq;
+        filter.gain.value = 0;
+        return filter;
+      });
+
       this.compressorNode = this.ctx.createDynamicsCompressor();
       this.compressorNode.threshold.value = -3;
       this.compressorNode.knee.value = 6;
@@ -257,12 +275,18 @@ class AudioEngine {
       this.freqBins = new Uint8Array(this.analyserNode.frequencyBinCount);
       this.timeDomainData = new Float32Array(this.analyserNode.fftSize);
 
-      this.sourceNode
+      let chain: AudioNode = this.sourceNode
         .connect(this.trackGainNode)
-        .connect(this.playlistGainNode)
+        .connect(this.playlistGainNode);
+      for (const filter of this.eqFilters) {
+        chain = chain.connect(filter);
+      }
+      chain
         .connect(this.compressorNode)
         .connect(this.analyserNode)
         .connect(this.ctx.destination);
+
+      this.applyEq();
     }
 
     if (this.ctx.state === 'suspended') {
@@ -292,11 +316,28 @@ class AudioEngine {
     }
   }
 
+  private applyEq(): void {
+    if (!this.ctx || this.eqFilters.length === 0) return;
+    const now = this.ctx.currentTime;
+    this.eqFilters.forEach((filter, idx) => {
+      const targetGain = this.currentEqEnabled ? (this.currentEqBands[idx] ?? 0) : 0;
+      filter.gain.setTargetAtTime(targetGain, now, 0.02);
+    });
+  }
+
+  public setTrackEq(bands?: number[], enabled = true): void {
+    this.currentEqBands = normalizeEqBands(bands);
+    this.currentEqEnabled = enabled;
+    this.applyEq();
+  }
+
   public async loadAndPlay(
     file: File,
     trackGain: number,
     muted: boolean,
-    playlistGain: number
+    playlistGain: number,
+    eqBands?: number[],
+    eqEnabled = true
   ): Promise<void> {
     if (!this.lockscreenDirectMode) {
       this.ensureGraph();
@@ -325,6 +366,7 @@ class AudioEngine {
     this.currentTrackMuted = muted;
     this.currentPlaylistGain = playlistGain;
     this.applyVolumes();
+    this.setTrackEq(eqBands, eqEnabled);
 
     if (!this.lockscreenDirectMode && this.ctx && this.ctx.state === 'suspended') {
       await this.ctx.resume().catch(() => {});

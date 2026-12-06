@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, CheckSquare, Clock, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Square, Trash2, X } from 'lucide-react';
-import type { PlaylistFolder, Track } from '../types';
+import { Check, CheckSquare, Clock, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Sliders, Smartphone, Square, Trash2, X } from 'lucide-react';
+import {
+  EQ_BANDS,
+  EQ_MAX_DB,
+  EQ_MIN_DB,
+  normalizeEqBands,
+  type PlaylistFolder,
+  type Track,
+} from '../types';
 import { formatMsg, useI18n } from '../i18n';
 
 interface FolderModalProps {
@@ -1020,6 +1027,156 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
               {t.sleepTimerSetTimeBtn}
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface TrackEqModalProps {
+  isOpen: boolean;
+  track: Track | null;
+  lockscreenDirectMode: boolean;
+  onClose: () => void;
+  onUpdateEq: (trackId: string, eqBands: number[], eqEnabled: boolean) => void;
+}
+
+const EQ_PRESETS: Array<{
+  key: 'eqPresetFlat' | 'eqPresetBass' | 'eqPresetVocal' | 'eqPresetWarm' | 'eqPresetTreble';
+  bands: number[];
+}> = [
+  { key: 'eqPresetFlat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { key: 'eqPresetBass', bands: [4.5, 4, 3, 2, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { key: 'eqPresetVocal', bands: [-2, -1.5, -1, 0, 1.5, 2.5, 3.5, 4, 3.5, 2, 1, 0, 0, 0, 0] },
+  { key: 'eqPresetWarm', bands: [2, 2.5, 2, 1, 0.5, 0, -0.5, -1, -1.5, -2, -2.5, -3, -3.5, -4, -4] },
+  { key: 'eqPresetTreble', bands: [0, 0, 0, 0, 0, 0, 0.5, 1.5, 2.5, 3.5, 4, 4, 3.5, 3, 2.5] },
+];
+
+export const TrackEqModal: React.FC<TrackEqModalProps> = ({
+  isOpen,
+  track,
+  lockscreenDirectMode,
+  onClose,
+  onUpdateEq,
+}) => {
+  const { t } = useI18n();
+  if (!isOpen || !track) return null;
+
+  const bands = normalizeEqBands(track.eqBands);
+  const enabled = track.eqEnabled ?? true;
+  const displayTitle = track.customTitle ?? track.parsedTitle;
+
+  const handleBandChange = (index: number, value: number) => {
+    const next = [...bands];
+    next[index] = value;
+    onUpdateEq(track.id, next, true);
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card"
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth: '720px', padding: '18px' }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            paddingBottom: '12px',
+            borderBottom: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <Sliders size={22} color="var(--accent)" style={{ flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: '1.2rem' }}>{t.eqModalTitle}</h2>
+              <div
+                style={{
+                  fontSize: '0.88rem',
+                  color: 'var(--text-muted)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {displayTitle}
+              </div>
+            </div>
+          </div>
+
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t.closeBtn}>
+            <X size={20} />
+          </button>
+        </div>
+
+        {lockscreenDirectMode && (
+          <div className="eq-lockscreen-banner">
+            {t.eqLockscreenNotice}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${enabled ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => onUpdateEq(track.id, bands, !enabled)}
+          >
+            {enabled ? <CheckSquare size={16} /> : <Square size={16} />}
+            {t.eqEnabledLabel}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => onUpdateEq(track.id, normalizeEqBands(), enabled)}
+          >
+            <RotateCcw size={15} />
+            {t.eqResetBtn}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+          {EQ_PRESETS.map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ minHeight: '32px', padding: '4px 10px', fontSize: '0.82rem' }}
+              onClick={() => onUpdateEq(track.id, [...preset.bands], true)}
+            >
+              {t[preset.key]}
+            </button>
+          ))}
+        </div>
+
+        <div className="eq-bands-scroll">
+          {EQ_BANDS.map((band, idx) => {
+            const val = bands[idx] ?? 0;
+            const formatted = val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1);
+            return (
+              <div key={band.freq} className="eq-band-col">
+                <span className={`eq-band-db ${Math.abs(val) >= 0.1 ? 'active' : ''}`}>
+                  {formatted}
+                </span>
+                <div className="eq-slider-wrap">
+                  <input
+                    type="range"
+                    min={EQ_MIN_DB}
+                    max={EQ_MAX_DB}
+                    step={0.5}
+                    value={val}
+                    disabled={!enabled}
+                    onChange={(e) => handleBandChange(idx, parseFloat(e.target.value))}
+                    aria-label={`${band.label} EQ`}
+                  />
+                </div>
+                <span className="eq-band-label">{band.label}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -1,5 +1,39 @@
 export type PlaybackMode = 'sequence' | 'repeat-one' | 'shuffle';
 
+export const EQ_BANDS = [
+  { freq: 20, label: '20Hz' },
+  { freq: 60, label: '60Hz' },
+  { freq: 120, label: '120Hz' },
+  { freq: 250, label: '250Hz' },
+  { freq: 500, label: '500Hz' },
+  { freq: 800, label: '800Hz' },
+  { freq: 1000, label: '1K' },
+  { freq: 2000, label: '2K' },
+  { freq: 3500, label: '3.5K' },
+  { freq: 6000, label: '6K' },
+  { freq: 8000, label: '8K' },
+  { freq: 10000, label: '10K' },
+  { freq: 12000, label: '12K' },
+  { freq: 15000, label: '15K' },
+  { freq: 20000, label: '20K' },
+] as const;
+
+export const EQ_MIN_DB = -12;
+export const EQ_MAX_DB = 12;
+
+export function normalizeEqBands(bands?: number[]): number[] {
+  return EQ_BANDS.map((_, idx) => {
+    const val = bands?.[idx];
+    if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
+    return Math.max(EQ_MIN_DB, Math.min(EQ_MAX_DB, Math.round(val * 10) / 10));
+  });
+}
+
+export function isEqModified(bands?: number[], enabled = true): boolean {
+  if (!enabled || !bands) return false;
+  return bands.some((v) => Math.abs(v) >= 0.1);
+}
+
 export interface Track {
   id: string;
   originalName: string;
@@ -16,6 +50,8 @@ export interface Track {
   analyzed: boolean;
   addedAt: number;
   inLibrary?: boolean; // false when cleared from "All Library" while still kept in playlists
+  eqBands?: number[]; // 15-band EQ gains (-12 to +12 dB)
+  eqEnabled?: boolean;
 }
 
 export interface PlaylistFolder {
@@ -39,6 +75,8 @@ export interface BackupTrackMeta {
   muted: boolean;
   loudnessDb: number | null;
   peakDb: number | null;
+  eqBands?: number[];
+  eqEnabled?: boolean;
 }
 
 export interface BackupData {

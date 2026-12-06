@@ -473,6 +473,69 @@ input[type='range']::-moz-range-thumb {
   touch-action: none;
 }
 
+/* 15-Band EQ Modal */
+.eq-lockscreen-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.eq-bands-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px 4px 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.eq-band-col {
+  flex: 1 0 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.eq-band-db {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.eq-band-db.active {
+  color: var(--accent);
+}
+
+.eq-slider-wrap {
+  width: 34px;
+  height: 136px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.eq-slider-wrap input[type='range'] {
+  width: 128px;
+  height: 28px;
+  transform: rotate(-90deg);
+  margin: 0;
+  cursor: pointer;
+}
+
+.eq-band-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .track-row.unavailable {
   opacity: 0.6;
 }

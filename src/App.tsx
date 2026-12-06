@@ -30,6 +30,7 @@ import {
 } from './i18n';
 import {
   ALL_LIBRARY_ID,
+  normalizeEqBands,
   type BackupData,
   type PlaybackMode,
   type PlaylistFolder,
@@ -65,6 +66,7 @@ import {
   PlayQueueModal,
   RenameTrackModal,
   SleepTimerModal,
+  TrackEqModal,
 } from './components/Modals';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -132,6 +134,7 @@ export function App() {
   }>({ open: false, mode: 'create', initialName: '', parentId: null });
 
   const [renamingTrack, setRenamingTrack] = useState<Track | null>(null);
+  const [eqModalTrackId, setEqModalTrackId] = useState<string | null>(null);
   const [assignModalTrackIds, setAssignModalTrackIds] = useState<string[] | null>(null);
   const [importPlaylistPrompt, setImportPlaylistPrompt] = useState<{
     open: boolean;
@@ -579,7 +582,14 @@ export function App() {
           folder ? folder.name : tRef.current.allLibrary,
           tRef.current.mediaArtist
         );
-        await audioEngine.loadAndPlay(file, track.volumeGain, track.muted, playlistGain);
+        await audioEngine.loadAndPlay(
+          file,
+          track.volumeGain,
+          track.muted,
+          playlistGain,
+          track.eqBands,
+          track.eqEnabled ?? true
+        );
       } catch {
         setStatusMessage(tRef.current.msgPlayFailed);
       }
@@ -782,6 +792,21 @@ export function App() {
         void db.saveTrack(updated);
         if (currentTrackId === trackId) {
           audioEngine.setTrackVolume(1.0, false);
+        }
+        return updated;
+      })
+    );
+  };
+
+  const handleUpdateTrackEq = (trackId: string, eqBands: number[], eqEnabled: boolean) => {
+    const normalized = normalizeEqBands(eqBands);
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.id !== trackId) return t;
+        const updated = { ...t, eqBands: normalized, eqEnabled };
+        void db.saveTrack(updated);
+        if (currentTrackId === trackId) {
+          audioEngine.setTrackEq(normalized, eqEnabled);
         }
         return updated;
       })
@@ -1095,6 +1120,8 @@ export function App() {
         muted: t.muted,
         loudnessDb: t.loudnessDb,
         peakDb: t.peakDb,
+        eqBands: t.eqBands,
+        eqEnabled: t.eqEnabled,
       })),
       folders,
     };
@@ -1131,6 +1158,8 @@ export function App() {
             loudnessDb: bt.loudnessDb ?? existing.loudnessDb,
             peakDb: bt.peakDb ?? existing.peakDb,
             analyzed: bt.loudnessDb !== null && bt.loudnessDb !== undefined,
+            eqBands: bt.eqBands ? normalizeEqBands(bt.eqBands) : existing.eqBands,
+            eqEnabled: bt.eqEnabled ?? existing.eqEnabled,
           });
         } else {
           byId.set(bt.id, {
@@ -1148,6 +1177,8 @@ export function App() {
             peakDb: bt.peakDb ?? null,
             analyzed: bt.loudnessDb !== null && bt.loudnessDb !== undefined,
             addedAt: Date.now(),
+            eqBands: bt.eqBands ? normalizeEqBands(bt.eqBands) : undefined,
+            eqEnabled: bt.eqEnabled,
           });
         }
       }
@@ -1157,6 +1188,12 @@ export function App() {
       setFolders(parsed.folders);
       await db.saveTracks(nextTracks);
       await db.saveFolders(parsed.folders);
+      if (currentTrackId) {
+        const activeTrack = nextTracks.find((tr) => tr.id === currentTrackId);
+        if (activeTrack) {
+          audioEngine.setTrackEq(activeTrack.eqBands, activeTrack.eqEnabled ?? true);
+        }
+      }
       setStatusMessage(t.msgImported);
     } catch {
       setStatusMessage(t.msgImportFailed);
@@ -1677,6 +1714,7 @@ export function App() {
             onTrackVolumeChange={handleTrackVolumeChange}
             onToggleTrackMute={handleToggleTrackMute}
             onResetTrackVolume={handleResetTrackVolume}
+            onOpenTrackEq={(tr) => setEqModalTrackId(tr.id)}
             onOpenAssignModal={(ids) => setAssignModalTrackIds(ids)}
             onRemoveFromFolder={handleRemoveFromActiveFolder}
             onMoveTrackInFolder={handleMoveTrackInFolder}
@@ -1791,6 +1829,14 @@ export function App() {
         onSetStopAtTime={handleSetSleepAtTime}
         onSetStopAfterTrack={handleSetSleepAfterTrack}
         onCancelTimer={handleCancelSleepTimer}
+      />
+
+      <TrackEqModal
+        isOpen={eqModalTrackId !== null}
+        track={eqModalTrackId ? (tracks.find((tr) => tr.id === eqModalTrackId) ?? null) : null}
+        lockscreenDirectMode={lockscreenDirectMode}
+        onClose={() => setEqModalTrackId(null)}
+        onUpdateEq={handleUpdateTrackEq}
       />
       </div>
     </I18nContext.Provider>
