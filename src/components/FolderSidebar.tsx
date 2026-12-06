@@ -16,6 +16,7 @@ interface FolderSidebarProps {
   totalTrackCount: number;
   isOpen: boolean;
   isCollapsed: boolean;
+  embedded?: boolean;
   onClose: () => void;
   onSelectFolder: (id: string) => void;
   onCreateFolder: (parentId: string | null) => void;
@@ -29,6 +30,7 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
   totalTrackCount,
   isOpen,
   isCollapsed,
+  embedded = false,
   onClose,
   onSelectFolder,
   onCreateFolder,
@@ -138,7 +140,13 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
   };
 
   return (
-    <aside className={`sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
+    <aside
+      className={
+        embedded
+          ? 'folder-panel-embedded'
+          : `sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`
+      }
+    >
       <div
         className="sidebar-section"
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}
@@ -153,14 +161,16 @@ export const FolderSidebar: React.FC<FolderSidebarProps> = ({
             <FolderPlus size={18} />
             {t.newPlaylist}
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm mobile-only"
-            onClick={onClose}
-            aria-label={t.closeSidebar}
-          >
-            <X size={20} />
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm mobile-only"
+              onClick={onClose}
+              aria-label={t.closeSidebar}
+            >
+              <X size={20} />
+            </button>
+          )}
         </div>
       </div>
 

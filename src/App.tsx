@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  CheckSquare,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -10,13 +11,13 @@ import {
   FolderOpen,
   ListMusic,
   Lock,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   RotateCcw,
+  Search,
+  Settings,
   Sliders,
   Smartphone,
+  Square,
   Sun,
   Trash2,
   Upload,
@@ -88,8 +89,7 @@ export function App() {
   libraryOrderRef.current = libraryOrder;
   const [playQueueIds, setPlayQueueIds] = useState<string[]>([]);
   const [playQueueOpen, setPlayQueueOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [activeTopPanel, setActiveTopPanel] = useState<'none' | 'basic' | 'library'>('none');
 
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -243,21 +243,12 @@ export function App() {
       setInstallPrompt(null);
       setIsStandalone(true);
     };
-    const handleResizeOrRotate = () => {
-      if (window.innerWidth > 980) {
-        setSidebarOpen(false);
-      }
-    };
 
     window.addEventListener('beforeinstallprompt', handlePrompt);
     window.addEventListener('appinstalled', handleInstalled);
-    window.addEventListener('resize', handleResizeOrRotate);
-    window.addEventListener('orientationchange', handleResizeOrRotate);
     return () => {
       window.removeEventListener('beforeinstallprompt', handlePrompt);
       window.removeEventListener('appinstalled', handleInstalled);
-      window.removeEventListener('resize', handleResizeOrRotate);
-      window.removeEventListener('orientationchange', handleResizeOrRotate);
     };
   }, []);
 
@@ -1339,111 +1330,336 @@ export function App() {
       {/* Header */}
       <header className="app-header">
         <div className="brand">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              if (window.innerWidth <= 980) {
-                setSidebarOpen((v) => !v);
-              } else {
-                setSidebarCollapsed((v) => !v);
-              }
-            }}
-            title={t.toggleSidebarTitle}
-            aria-label={t.toggleSidebarTitle}
-          >
-            <span className="mobile-only">
-              <Menu size={20} />
-            </span>
-            <span style={{ display: 'inline-flex' }} className="desktop-toggle-icon">
-              {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
-            </span>
-          </button>
           <span className="brand-title">Audio Play</span>
-          <span className="brand-badge">{t.brandBadge}</span>
-          <select
-            value={langPref}
-            onChange={(e) => handleChangeLangPref(e.target.value as LanguagePref)}
-            aria-label={t.langLabel}
-            title={t.langLabel}
-            style={{
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-strong)',
-              borderRadius: '8px',
-              padding: '4px 8px',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              color: 'var(--text-primary)',
-              minHeight: '34px',
-            }}
-          >
-            <option value="auto">{t.langAuto}</option>
-            <option value="zh-Hant">繁體中文</option>
-            <option value="zh-Hans">简体中文</option>
-            <option value="en">English</option>
-            <option value="ja">日本語</option>
-          </select>
         </div>
 
-        <div className="header-actions">
-          {!isStandalone && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={async () => {
-                if (installPrompt) {
-                  await installPrompt.prompt();
-                  const choice = await installPrompt.userChoice;
-                  if (choice.outcome === 'accepted') {
-                    setInstallPrompt(null);
-                  }
-                } else {
-                  setInstallGuideOpen(true);
-                }
-              }}
-            >
-              <Smartphone size={18} />
-              {installPlatform === 'ios' ? t.installIos : t.installApp}
-            </button>
-          )}
-
-          <button type="button" className="btn btn-primary" onClick={handlePickFolder}>
-            <FolderOpen size={20} />
-            {t.pickFolder}
+        <div className="header-actions top-tabs-bar">
+          <button
+            type="button"
+            className={`btn btn-sm ${
+              activeTopPanel === 'basic' || sleepEndAt !== null || sleepAfterTrack
+                ? 'btn-primary'
+                : 'btn-secondary'
+            }`}
+            onClick={() => setActiveTopPanel((p) => (p === 'basic' ? 'none' : 'basic'))}
+          >
+            <Settings size={17} />
+            <span>{t.basicSettingsBtn}</span>
+            {sleepAfterTrack ? (
+              <span className="top-tab-badge">{t.sleepTimerAfterTrackBtn}</span>
+            ) : sleepEndAt !== null ? (
+              <span className="top-tab-badge">{formatCountdown(sleepRemainingSec)}</span>
+            ) : null}
+            {activeTopPanel === 'basic' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
 
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => multiFileInputRef.current?.click()}
-            title={t.pickFilesTitle}
+            className={`btn btn-sm ${activeTopPanel === 'library' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setActiveTopPanel((p) => (p === 'library' ? 'none' : 'library'))}
           >
-            <FileAudio size={18} />
-            {t.pickFiles}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleExportBackup}
-            disabled={tracks.length === 0 && folders.length === 0}
-            title={t.exportBackupTitle}
-          >
-            <Download size={18} />
-            {t.exportBackup}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => importJsonRef.current?.click()}
-            title={t.importBackupTitle}
-          >
-            <Upload size={18} />
-            {t.importBackup}
+            <FolderOpen size={17} />
+            <span>{t.librarySettingsBtn}</span>
+            {activeTopPanel === 'library' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
         </div>
       </header>
+
+      {/* Collapsible Basic Settings Panel */}
+      {activeTopPanel === 'basic' && (
+        <section className="top-dropdown-panel">
+          <div className="top-panel-grid">
+            <select
+              value={langPref}
+              onChange={(e) => handleChangeLangPref(e.target.value as LanguagePref)}
+              aria-label={t.langLabel}
+              title={t.langLabel}
+              className="top-panel-select"
+            >
+              <option value="auto">{t.langAuto}</option>
+              <option value="zh-Hant">繁體中文</option>
+              <option value="zh-Hans">简体中文</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+            </select>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleExportBackup}
+              disabled={tracks.length === 0 && folders.length === 0}
+              title={t.exportBackupTitle}
+            >
+              <Download size={17} />
+              <span>{t.exportBackup}</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => importJsonRef.current?.click()}
+              title={t.importBackupTitle}
+            >
+              <Upload size={17} />
+              <span>{t.importBackup}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn btn-sm ${showLoudnessSettings ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setShowLoudnessSettings((v) => !v)}
+            >
+              <Sliders size={17} />
+              <span>{t.loudnessSettingsBtn}</span>
+              {showLoudnessSettings ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
+
+            <button
+              type="button"
+              className={`btn btn-sm ${lockscreenDirectMode ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={handleToggleLockscreenDirectMode}
+              title={t.lockscreenTitle}
+            >
+              <Lock size={17} />
+              <span>{lockscreenDirectMode ? t.lockscreenOn : t.lockscreenOff}</span>
+            </button>
+
+            {'wakeLock' in navigator && (
+              <button
+                type="button"
+                className={`btn btn-sm ${keepScreenAwake ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setKeepScreenAwake((v) => !v)}
+                title={t.wakeLockTitle}
+              >
+                <Sun size={17} />
+                <span>{keepScreenAwake ? t.wakeLockOn : t.wakeLockOff}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                sleepEndAt !== null || sleepAfterTrack ? 'btn-primary' : 'btn-secondary'
+              }`}
+              onClick={() => setSleepModalOpen(true)}
+              title={t.sleepTimerTitle}
+            >
+              <Clock size={17} />
+              <span>
+                {sleepAfterTrack
+                  ? t.sleepTimerAfterTrackBtn
+                  : sleepEndAt !== null
+                    ? formatMsg(t.sleepTimerActive, {
+                        time: formatCountdown(sleepRemainingSec),
+                      })
+                    : t.sleepTimerBtn}
+              </span>
+            </button>
+
+            {!isStandalone && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  if (installPrompt) {
+                    await installPrompt.prompt();
+                    const choice = await installPrompt.userChoice;
+                    if (choice.outcome === 'accepted') {
+                      setInstallPrompt(null);
+                    }
+                  } else {
+                    setInstallGuideOpen(true);
+                  }
+                }}
+              >
+                <Smartphone size={17} />
+                <span>{installPlatform === 'ios' ? t.installIos : t.installApp}</span>
+              </button>
+            )}
+          </div>
+
+          {showLoudnessSettings && (
+            <div className="loudness-bar">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleAnalyzePlaylistLoudness}
+                disabled={isAnalyzing || displayedTracks.length === 0}
+              >
+                <Activity size={18} />
+                {isAnalyzing ? t.analyzingBtn : t.analyzeBtn}
+              </button>
+
+              {activeFolder && (
+                <>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={activeFolder.normalizeEnabled}
+                      onChange={() => handleFolderNormalizeToggle(activeFolder.id)}
+                      style={{ width: '20px', height: '20px', accentColor: 'var(--accent)' }}
+                    />
+                    <span>{t.normalizeLabel}</span>
+                  </label>
+
+                  <div className="track-volume-group">
+                    <Sliders size={18} color="var(--accent-indigo)" />
+                    <span style={{ fontWeight: 600 }}>{t.playlistOffsetLabel}</span>
+                    <input
+                      type="range"
+                      min={-12}
+                      max={12}
+                      step={0.5}
+                      value={activeFolder.volumeOffsetDb}
+                      onChange={(e) =>
+                        handleFolderOffsetChange(activeFolder.id, Number(e.target.value))
+                      }
+                      style={{ width: '130px' }}
+                    />
+                    <span style={{ minWidth: '58px', fontWeight: 700 }}>
+                      {activeFolder.volumeOffsetDb > 0 ? '+' : ''}
+                      {activeFolder.volumeOffsetDb} dB
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      style={{ padding: '4px' }}
+                      onClick={() => handleFolderOffsetChange(activeFolder.id, 0)}
+                      title={t.reset0DbTitle}
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Collapsible Library Settings Panel */}
+      {activeTopPanel === 'library' && (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const visibleTracksForSelect = q
+          ? displayedTracks.filter((tr) => {
+              const display = (tr.customTitle ?? tr.parsedTitle).toLowerCase();
+              return (
+                display.includes(q) ||
+                tr.originalName.toLowerCase().includes(q) ||
+                tr.relativePath.toLowerCase().includes(q)
+              );
+            })
+          : displayedTracks;
+        const visibleIds = visibleTracksForSelect.map((tr) => tr.id);
+        const allSelected =
+          visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+        return (
+          <section className="top-dropdown-panel">
+            <div className="top-panel-grid">
+              <button type="button" className="btn btn-primary btn-sm" onClick={handlePickFolder}>
+                <FolderOpen size={17} />
+                <span>{t.pickFolder}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => multiFileInputRef.current?.click()}
+                title={t.pickFilesTitle}
+              >
+                <FileAudio size={17} />
+                <span>{t.pickFiles}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`btn btn-sm ${playQueueTracks.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setPlayQueueOpen(true)}
+                title={t.playQueueBtnTitle}
+              >
+                <ListMusic size={17} />
+                <span>
+                  {playQueueTracks.length > 0
+                    ? formatMsg(t.playQueueBtn, { count: playQueueTracks.length })
+                    : t.playQueueEmptyBtn}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => (allSelected ? setSelectedIds([]) : setSelectedIds(visibleIds))}
+                disabled={visibleIds.length === 0}
+              >
+                {allSelected ? <CheckSquare size={17} /> : <Square size={17} />}
+                <span>{allSelected ? t.deselectAll : t.selectAll}</span>
+              </button>
+
+              {libraryTracks.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => setClearLibraryOpen(true)}
+                >
+                  <Trash2 size={17} />
+                  <span>{t.clearLibraryBtn}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="search-box" style={{ width: '100%', maxWidth: 'none' }}>
+              <Search size={18} color="var(--text-muted)" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                aria-label={t.searchPlaceholder}
+              />
+            </div>
+
+            <FolderSidebar
+              folders={folders}
+              selectedFolderId={selectedFolderId}
+              totalTrackCount={libraryTracks.length}
+              isOpen={true}
+              isCollapsed={false}
+              embedded={true}
+              onClose={() => setActiveTopPanel('none')}
+              onSelectFolder={(id) => {
+                setSelectedFolderId(id);
+              }}
+              onCreateFolder={(parentId) =>
+                setFolderModal({
+                  open: true,
+                  mode: 'create',
+                  initialName: '',
+                  parentId,
+                })
+              }
+              onRenameFolder={(folder) =>
+                setFolderModal({
+                  open: true,
+                  mode: 'rename',
+                  initialName: folder.name,
+                  parentId: folder.parentId,
+                  editingFolderId: folder.id,
+                })
+              }
+              onDeleteFolder={handleDeleteFolder}
+            />
+          </section>
+        );
+      })()}
 
       {/* Reauthorization Banner */}
       {needsReauth && (
@@ -1494,199 +1710,22 @@ export function App() {
 
       {/* Main Content */}
       <div className="app-body">
-        <FolderSidebar
-          folders={folders}
-          selectedFolderId={selectedFolderId}
-          totalTrackCount={libraryTracks.length}
-          isOpen={sidebarOpen}
-          isCollapsed={sidebarCollapsed}
-          onClose={() => setSidebarOpen(false)}
-          onSelectFolder={(id) => {
-            setSelectedFolderId(id);
-          }}
-          onCreateFolder={(parentId) =>
-            setFolderModal({
-              open: true,
-              mode: 'create',
-              initialName: '',
-              parentId,
-            })
-          }
-          onRenameFolder={(folder) =>
-            setFolderModal({
-              open: true,
-              mode: 'rename',
-              initialName: folder.name,
-              parentId: folder.parentId,
-              editingFolderId: folder.id,
-            })
-          }
-          onDeleteFolder={handleDeleteFolder}
-        />
-
         <main className="main-content">
-          {/* Active Playlist Loudness & Info Header */}
-          <div className="playlist-header-card">
-            <div className="playlist-header-top">
-              <div>
-                <h1 className="playlist-title">
-                  {activeFolder ? activeFolder.name : t.allLibrary}
-                </h1>
-                <div style={{ color: 'var(--text-muted)', marginTop: '4px' }}>
-                  {formatMsg(t.trackCountText, { count: displayedTracks.length })}
-                  {avgLoudnessDb !== null &&
-                    ` ${formatMsg(t.avgLoudnessText, { db: avgLoudnessDb })}`}
-                </div>
-              </div>
-
-              <div className="playlist-actions-grid">
-                <button
-                  type="button"
-                  className={`btn btn-sm ${playQueueTracks.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setPlayQueueOpen(true)}
-                  title={t.playQueueBtnTitle}
-                >
-                  <ListMusic size={18} />
-                  <span>
-                    {playQueueTracks.length > 0
-                      ? formatMsg(t.playQueueBtn, { count: playQueueTracks.length })
-                      : t.playQueueEmptyBtn}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`btn btn-sm ${showLoudnessSettings ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setShowLoudnessSettings((v) => !v)}
-                >
-                  <Sliders size={18} />
-                  <span>{t.loudnessSettingsBtn}</span>
-                  {showLoudnessSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                </button>
-
-                <button
-                  type="button"
-                  className={`btn btn-sm ${lockscreenDirectMode ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={handleToggleLockscreenDirectMode}
-                  title={t.lockscreenTitle}
-                >
-                  <Lock size={18} />
-                  <span>{lockscreenDirectMode ? t.lockscreenOn : t.lockscreenOff}</span>
-                </button>
-
-                {'wakeLock' in navigator && (
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${keepScreenAwake ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => setKeepScreenAwake((v) => !v)}
-                    title={t.wakeLockTitle}
-                  >
-                    <Sun size={18} />
-                    <span>{keepScreenAwake ? t.wakeLockOn : t.wakeLockOff}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className={`btn btn-sm ${
-                    sleepEndAt !== null || sleepAfterTrack ? 'btn-primary' : 'btn-secondary'
-                  }`}
-                  onClick={() => setSleepModalOpen(true)}
-                  title={t.sleepTimerTitle}
-                >
-                  <Clock size={18} />
-                  <span>
-                    {sleepAfterTrack
-                      ? t.sleepTimerAfterTrackBtn
-                      : sleepEndAt !== null
-                        ? formatMsg(t.sleepTimerActive, {
-                            time: formatCountdown(sleepRemainingSec),
-                          })
-                        : t.sleepTimerBtn}
-                  </span>
-                </button>
-
-                {!activeFolder && libraryTracks.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => setClearLibraryOpen(true)}
-                  >
-                    <Trash2 size={18} />
-                    <span>{t.clearLibraryBtn}</span>
-                  </button>
-                )}
-              </div>
+          {/* Compact Active Playlist Title Bar */}
+          <div className="active-playlist-bar">
+            <h1 className="playlist-title">
+              {activeFolder ? activeFolder.name : t.allLibrary}
+            </h1>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              {formatMsg(t.trackCountText, { count: displayedTracks.length })}
+              {avgLoudnessDb !== null &&
+                ` ${formatMsg(t.avgLoudnessText, { db: avgLoudnessDb })}`}
             </div>
-
-            {showLoudnessSettings && (
-              <div className="loudness-bar">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleAnalyzePlaylistLoudness}
-                  disabled={isAnalyzing || displayedTracks.length === 0}
-                >
-                  <Activity size={18} />
-                  {isAnalyzing ? t.analyzingBtn : t.analyzeBtn}
-                </button>
-
-                {activeFolder && (
-                  <>
-                    <label
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        cursor: 'pointer',
-                        fontWeight: 700,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={activeFolder.normalizeEnabled}
-                        onChange={() => handleFolderNormalizeToggle(activeFolder.id)}
-                        style={{ width: '20px', height: '20px', accentColor: 'var(--accent)' }}
-                      />
-                      <span>{t.normalizeLabel}</span>
-                    </label>
-
-                    <div className="track-volume-group">
-                      <Sliders size={18} color="var(--accent-indigo)" />
-                      <span style={{ fontWeight: 600 }}>{t.playlistOffsetLabel}</span>
-                      <input
-                        type="range"
-                        min={-12}
-                        max={12}
-                        step={0.5}
-                        value={activeFolder.volumeOffsetDb}
-                        onChange={(e) =>
-                          handleFolderOffsetChange(activeFolder.id, Number(e.target.value))
-                        }
-                        style={{ width: '130px' }}
-                      />
-                      <span style={{ minWidth: '58px', fontWeight: 700 }}>
-                        {activeFolder.volumeOffsetDb > 0 ? '+' : ''}
-                        {activeFolder.volumeOffsetDb} dB
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-ghost"
-                        style={{ padding: '4px' }}
-                        onClick={() => handleFolderOffsetChange(activeFolder.id, 0)}
-                        title={t.reset0DbTitle}
-                      >
-                        <RotateCcw size={16} />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           </div>
 
           <TrackList
             tracks={displayedTracks}
+            hideSearchAndSelect={true}
             runtimeFiles={runtimeFiles}
             currentTrackId={currentTrackId}
             isPlaying={isPlaying}

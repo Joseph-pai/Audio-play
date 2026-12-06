@@ -31,6 +31,7 @@ interface TrackListProps {
   searchQuery: string;
   selectedIds: string[];
   playQueueIds: string[];
+  hideSearchAndSelect?: boolean;
   onSearchChange: (q: string) => void;
   onToggleSelect: (id: string) => void;
   onSelectAll: (visibleIds: string[]) => void;
@@ -106,6 +107,7 @@ export const TrackList: React.FC<TrackListProps> = ({
   searchQuery,
   selectedIds,
   playQueueIds,
+  hideSearchAndSelect = false,
   onSearchChange,
   onToggleSelect,
   onSelectAll,
@@ -188,75 +190,97 @@ export const TrackList: React.FC<TrackListProps> = ({
     };
   }, [draggingId, canReorder, reorderAtClientY]);
 
+  const showToolbar =
+    !hideSearchAndSelect || selectedIds.length > 0 || searchQuery.trim() !== '';
+
   return (
     <>
-      <div className="tracks-toolbar">
-        <div className="search-box">
-          <Search size={20} color="var(--text-muted)" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            aria-label={t.searchPlaceholder}
-          />
-        </div>
+      {showToolbar && (
+        <div className="tracks-toolbar">
+          {!hideSearchAndSelect && (
+            <div className="search-box">
+              <Search size={20} color="var(--text-muted)" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                aria-label={t.searchPlaceholder}
+              />
+            </div>
+          )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() =>
-              allVisibleSelected ? onClearSelection() : onSelectAll(visibleIds)
-            }
-            disabled={visibleIds.length === 0}
-          >
-            {allVisibleSelected ? <CheckSquare size={18} /> : <Square size={18} />}
-            {allVisibleSelected ? t.deselectAll : t.selectAll}
-          </button>
+          {hideSearchAndSelect && searchQuery.trim() !== '' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onSearchChange('')}
+              title={t.clearSearchBtn}
+            >
+              <Search size={15} />
+              <span>{formatMsg(t.searchActiveTag, { q: searchQuery.trim() })}</span>
+              <span>×</span>
+            </button>
+          )}
 
-          {selectedIds.length > 0 && (
-            <>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => onAddToPlayQueue(selectedIds)}
-              >
-                <ListPlus size={18} />
-                {formatMsg(t.addToQueueCount, { count: selectedIds.length })}
-              </button>
-
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {!hideSearchAndSelect && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => onOpenAssignModal(selectedIds)}
+                onClick={() =>
+                  allVisibleSelected ? onClearSelection() : onSelectAll(visibleIds)
+                }
+                disabled={visibleIds.length === 0}
               >
-                <FolderInput size={18} />
-                {formatMsg(t.assignToPlaylistCount, { count: selectedIds.length })}
+                {allVisibleSelected ? <CheckSquare size={18} /> : <Square size={18} />}
+                {allVisibleSelected ? t.deselectAll : t.selectAll}
               </button>
+            )}
 
-              {isFolderView && (
+            {selectedIds.length > 0 && (
+              <>
                 <button
                   type="button"
-                  className="btn btn-danger btn-sm"
-                  onClick={() => onRemoveFromFolder(selectedIds)}
+                  className="btn btn-primary btn-sm"
+                  onClick={() => onAddToPlayQueue(selectedIds)}
                 >
-                  <Trash2 size={18} />
-                  {t.removeFromPlaylist}
+                  <ListPlus size={18} />
+                  {formatMsg(t.addToQueueCount, { count: selectedIds.length })}
                 </button>
-              )}
 
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={onClearSelection}
-              >
-                {formatMsg(t.clearSelectionCount, { count: selectedIds.length })}
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onOpenAssignModal(selectedIds)}
+                >
+                  <FolderInput size={18} />
+                  {formatMsg(t.assignToPlaylistCount, { count: selectedIds.length })}
+                </button>
+
+                {isFolderView && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => onRemoveFromFolder(selectedIds)}
+                  >
+                    <Trash2 size={18} />
+                    {t.removeFromPlaylist}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onClearSelection}
+                >
+                  {formatMsg(t.clearSelectionCount, { count: selectedIds.length })}
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div
         className={`track-list ${draggingId ? 'is-dragging-list' : ''}`}
