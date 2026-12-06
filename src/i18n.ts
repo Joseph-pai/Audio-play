@@ -235,6 +235,26 @@ const zhHant = {
   msgLockModeOff: '已切換為「Web Audio 音效模式」（支援即時頻譜與 200% 增益）',
   msgDecodeError: '無法解碼或播放此音頻檔案，請確認格式或重新授權資料夾。',
   mediaArtist: 'Audio Play 本地音樂',
+
+  // Sleep Timer
+  sleepTimerBtn: '睡眠定時',
+  sleepTimerActive: '定時 {time}',
+  sleepTimerAfterTrackBtn: '定時：播完本首',
+  sleepTimerTitle: '睡眠定時（自動停止播放）',
+  sleepTimerDesc:
+    '設定倒數時間或指定停止時刻，時間到時將自動停止音樂並解除防熄屏保護，讓裝置自動休眠。',
+  sleepTimerRemaining: '剩餘時間：{time}',
+  sleepTimerWillStopAfterTrack: '目前設定：播完當前這首後停止',
+  sleepTimerQuickLabel: '快速倒數：',
+  sleepTimerMinutes: '{m} 分鐘',
+  sleepTimerStopAfterTrack: '播完當前這首後停止',
+  sleepTimerCustomLabel: '或指定停止時刻（24小時制）：',
+  sleepTimerSetTimeBtn: '設定此時停止',
+  sleepTimerCancelBtn: '取消定時',
+  msgSleepTimerSet: '已設定睡眠定時：將於 {time} 後停止播放',
+  msgSleepTimerStopAtEnd: '已設定於當前曲目播完後停止播放',
+  msgSleepTimerCancelled: '已取消睡眠定時',
+  msgSleepTimerTriggered: '睡眠定時時間到，已自動停止播放',
 };
 
 export type Translations = typeof zhHant;
@@ -415,6 +435,25 @@ const zhHans: Translations = {
   msgLockModeOff: '已切换为“Web Audio 音效模式”（支持实时频谱与 200% 增益）',
   msgDecodeError: '无法解码或播放此音频文件，请确认格式或重新授权文件夹。',
   mediaArtist: 'Audio Play 本地音乐',
+
+  sleepTimerBtn: '睡眠定时',
+  sleepTimerActive: '定时 {time}',
+  sleepTimerAfterTrackBtn: '定时：播完本首',
+  sleepTimerTitle: '睡眠定时（自动停止播放）',
+  sleepTimerDesc:
+    '设置倒计时或指定停止时刻，时间到时将自动停止音乐并解除防熄屏保护，让设备自动休眠。',
+  sleepTimerRemaining: '剩余时间：{time}',
+  sleepTimerWillStopAfterTrack: '当前设置：播完当前这首后停止',
+  sleepTimerQuickLabel: '快速倒计时：',
+  sleepTimerMinutes: '{m} 分钟',
+  sleepTimerStopAfterTrack: '播完当前这首后停止',
+  sleepTimerCustomLabel: '或指定停止时刻（24小时制）：',
+  sleepTimerSetTimeBtn: '设置此时停止',
+  sleepTimerCancelBtn: '取消定时',
+  msgSleepTimerSet: '已设置睡眠定时：将于 {time} 后停止播放',
+  msgSleepTimerStopAtEnd: '已设置于当前曲目播完后停止播放',
+  msgSleepTimerCancelled: '已取消睡眠定时',
+  msgSleepTimerTriggered: '睡眠定时时间到，已自动停止播放',
 };
 
 const en: Translations = {
@@ -593,6 +632,25 @@ const en: Translations = {
   msgLockModeOff: 'Switched to Web Audio Mode (live spectrum & up to 200% gain)',
   msgDecodeError: 'Unable to decode or play this audio file. Please check format or reauthorize.',
   mediaArtist: 'Audio Play Local Music',
+
+  sleepTimerBtn: 'Sleep Timer',
+  sleepTimerActive: 'Timer {time}',
+  sleepTimerAfterTrackBtn: 'Stop After Track',
+  sleepTimerTitle: 'Sleep Timer',
+  sleepTimerDesc:
+    'Set a countdown or a specific stop time. Music will pause and Keep Awake will turn off so your device can sleep.',
+  sleepTimerRemaining: 'Remaining: {time}',
+  sleepTimerWillStopAfterTrack: 'Active: Stop after current track finishes',
+  sleepTimerQuickLabel: 'Quick countdown:',
+  sleepTimerMinutes: '{m} min',
+  sleepTimerStopAfterTrack: 'Stop after current track',
+  sleepTimerCustomLabel: 'Or stop at a specific time:',
+  sleepTimerSetTimeBtn: 'Set Stop Time',
+  sleepTimerCancelBtn: 'Cancel Timer',
+  msgSleepTimerSet: 'Sleep timer set for {time}',
+  msgSleepTimerStopAtEnd: 'Playback will stop after the current track',
+  msgSleepTimerCancelled: 'Sleep timer cancelled',
+  msgSleepTimerTriggered: 'Sleep timer ended — playback stopped',
 };
 
 const ja: Translations = {
@@ -771,6 +829,25 @@ const ja: Translations = {
   msgLockModeOff: 'Web Audio モードに切り替えました（リアルタイムスペクトラム・200% ゲイン対応）',
   msgDecodeError: 'この音声ファイルをデコード・再生できませんでした。',
   mediaArtist: 'Audio Play ローカル音楽',
+
+  sleepTimerBtn: 'スリープタイマー',
+  sleepTimerActive: '残り {time}',
+  sleepTimerAfterTrackBtn: 'この曲で停止',
+  sleepTimerTitle: 'スリープタイマー（自動停止）',
+  sleepTimerDesc:
+    'カウントダウンまたは停止時刻を設定すると、時間経過後に音楽を停止し画面常時点灯を解除します。',
+  sleepTimerRemaining: '残り時間：{time}',
+  sleepTimerWillStopAfterTrack: '設定中：現在の曲が終了したら停止',
+  sleepTimerQuickLabel: 'クイックタイマー：',
+  sleepTimerMinutes: '{m} 分',
+  sleepTimerStopAfterTrack: '現在の曲が終了したら停止',
+  sleepTimerCustomLabel: 'または停止時刻を指定：',
+  sleepTimerSetTimeBtn: 'この時刻で停止',
+  sleepTimerCancelBtn: 'タイマー解除',
+  msgSleepTimerSet: 'スリープタイマーを設定しました（{time} 後に停止）',
+  msgSleepTimerStopAtEnd: '現在の曲が終了したら再生を停止します',
+  msgSleepTimerCancelled: 'スリープタイマーを解除しました',
+  msgSleepTimerTriggered: 'スリープタイマーにより再生を停止しました',
 };
 
 export const DICTIONARIES: Record<Locale, Translations> = {

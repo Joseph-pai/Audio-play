@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Clock,
   Download,
   FileAudio,
   FolderOpen,
@@ -57,11 +58,13 @@ import {
   AssignFoldersModal,
   ClearLibraryConfirmModal,
   FolderModal,
+  formatCountdown,
   ImportAsPlaylistModal,
   InstallGuideModal,
   type InstallPlatform,
   PlayQueueModal,
   RenameTrackModal,
+  SleepTimerModal,
 } from './components/Modals';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -96,6 +99,12 @@ export function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showLoudnessSettings, setShowLoudnessSettings] = useState(false);
   const [keepScreenAwake, setKeepScreenAwake] = useState(false);
+  const [sleepEndAt, setSleepEndAt] = useState<number | null>(null);
+  const [sleepRemainingSec, setSleepRemainingSec] = useState(0);
+  const [sleepAfterTrack, setSleepAfterTrack] = useState(false);
+  const sleepAfterTrackRef = useRef(sleepAfterTrack);
+  sleepAfterTrackRef.current = sleepAfterTrack;
+  const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [lockscreenDirectMode, setLockscreenDirectMode] = useState(false);
   const [reauthDismissed, setReauthDismissed] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -580,6 +589,14 @@ export function App() {
 
   const playNext = useCallback(
     (autoFromEnd = false) => {
+      if (autoFromEnd && sleepAfterTrackRef.current) {
+        setSleepAfterTrack(false);
+        setKeepScreenAwake(false);
+        setIsPlaying(false);
+        setStatusMessage(tRef.current.msgSleepTimerTriggered);
+        return;
+      }
+
       const sourceList =
         playQueueTracksRef.current.length > 0
           ? playQueueTracksRef.current
@@ -695,6 +712,33 @@ export function App() {
       }
     };
   }, [keepScreenAwake, isPlaying]);
+
+  // Sleep Timer countdown interval
+  useEffect(() => {
+    if (sleepEndAt === null) {
+      setSleepRemainingSec(0);
+      return;
+    }
+
+    const tick = () => {
+      const diffMs = sleepEndAt - Date.now();
+      if (diffMs <= 0) {
+        setSleepEndAt(null);
+        setSleepRemainingSec(0);
+        setSleepAfterTrack(false);
+        audioEngine.pause();
+        setIsPlaying(false);
+        setKeepScreenAwake(false);
+        setStatusMessage(tRef.current.msgSleepTimerTriggered);
+      } else {
+        setSleepRemainingSec(Math.ceil(diffMs / 1000));
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [sleepEndAt]);
 
   // Update playlist gain whenever activeFolder or currentTrack changes
   useEffect(() => {
@@ -1178,6 +1222,45 @@ export function App() {
     setStatusMessage(next ? t.msgLockModeOn : t.msgLockModeOff);
   };
 
+  const handleSetSleepMinutes = (minutes: number) => {
+    const ms = minutes * 60 * 1000;
+    setSleepAfterTrack(false);
+    setSleepEndAt(Date.now() + ms);
+    setSleepRemainingSec(minutes * 60);
+    setStatusMessage(formatMsg(t.msgSleepTimerSet, { time: formatCountdown(minutes * 60) }));
+  };
+
+  const handleSetSleepAtTime = (timeStr: string) => {
+    const [hhStr, mmStr] = timeStr.split(':');
+    const hh = Number(hhStr);
+    const mm = Number(mmStr);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return;
+    const now = new Date();
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+    if (target.getTime() <= now.getTime()) {
+      target.setDate(target.getDate() + 1);
+    }
+    const diffSec = Math.max(1, Math.ceil((target.getTime() - now.getTime()) / 1000));
+    setSleepAfterTrack(false);
+    setSleepEndAt(target.getTime());
+    setSleepRemainingSec(diffSec);
+    setStatusMessage(formatMsg(t.msgSleepTimerSet, { time: formatCountdown(diffSec) }));
+  };
+
+  const handleSetSleepAfterTrack = () => {
+    setSleepEndAt(null);
+    setSleepRemainingSec(0);
+    setSleepAfterTrack(true);
+    setStatusMessage(t.msgSleepTimerStopAtEnd);
+  };
+
+  const handleCancelSleepTimer = () => {
+    setSleepEndAt(null);
+    setSleepRemainingSec(0);
+    setSleepAfterTrack(false);
+    setStatusMessage(t.msgSleepTimerCancelled);
+  };
+
   const avgLoudnessDb = useMemo(
     () => (activeFolder ? getPlaylistAverageLoudnessDb(displayedTracks) : null),
     [activeFolder, displayedTracks]
@@ -1466,6 +1549,26 @@ export function App() {
                   </button>
                 )}
 
+                <button
+                  type="button"
+                  className={`btn btn-sm ${
+                    sleepEndAt !== null || sleepAfterTrack ? 'btn-primary' : 'btn-secondary'
+                  }`}
+                  onClick={() => setSleepModalOpen(true)}
+                  title={t.sleepTimerTitle}
+                >
+                  <Clock size={18} />
+                  <span>
+                    {sleepAfterTrack
+                      ? t.sleepTimerAfterTrackBtn
+                      : sleepEndAt !== null
+                        ? formatMsg(t.sleepTimerActive, {
+                            time: formatCountdown(sleepRemainingSec),
+                          })
+                        : t.sleepTimerBtn}
+                  </span>
+                </button>
+
                 {!activeFolder && libraryTracks.length > 0 && (
                   <button
                     type="button"
@@ -1676,6 +1779,18 @@ export function App() {
         onReorderTrack={handleReorderPlayQueue}
         onRemoveTrack={handleRemoveFromPlayQueue}
         onClearQueue={handleClearPlayQueue}
+      />
+
+      <SleepTimerModal
+        isOpen={sleepModalOpen}
+        remainingSec={sleepRemainingSec}
+        isTimerActive={sleepEndAt !== null}
+        stopAfterTrack={sleepAfterTrack}
+        onClose={() => setSleepModalOpen(false)}
+        onSetMinutes={handleSetSleepMinutes}
+        onSetStopAtTime={handleSetSleepAtTime}
+        onSetStopAfterTrack={handleSetSleepAfterTrack}
+        onCancelTimer={handleCancelSleepTimer}
       />
       </div>
     </I18nContext.Provider>

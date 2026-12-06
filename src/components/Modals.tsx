@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, CheckSquare, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Square, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Clock, Folder, GripVertical, ListMusic, Play, PlusSquare, RotateCcw, Share, Smartphone, Square, Trash2, X } from 'lucide-react';
 import type { PlaylistFolder, Track } from '../types';
 import { formatMsg, useI18n } from '../i18n';
 
@@ -853,6 +853,170 @@ export const PlayQueueModal: React.FC<PlayQueueModalProps> = ({
             </div>
           </>
         )}
+      </div>
+    </div>
+  );
+};
+
+interface SleepTimerModalProps {
+  isOpen: boolean;
+  remainingSec: number;
+  isTimerActive: boolean;
+  stopAfterTrack: boolean;
+  onClose: () => void;
+  onSetMinutes: (minutes: number) => void;
+  onSetStopAtTime: (timeStr: string) => void;
+  onSetStopAfterTrack: () => void;
+  onCancelTimer: () => void;
+}
+
+export function formatCountdown(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
+  isOpen,
+  remainingSec,
+  isTimerActive,
+  stopAfterTrack,
+  onClose,
+  onSetMinutes,
+  onSetStopAtTime,
+  onSetStopAfterTrack,
+  onCancelTimer,
+}) => {
+  const { t } = useI18n();
+  const [customTime, setCustomTime] = useState('23:30');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const d = new Date(Date.now() + 30 * 60 * 1000);
+    const hh = d.getHours().toString().padStart(2, '0');
+    const mm = d.getMinutes().toString().padStart(2, '0');
+    setCustomTime(`${hh}:${mm}`);
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const presets = [15, 30, 45, 60, 90];
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Clock size={22} color="var(--accent)" />
+            {t.sleepTimerTitle}
+          </h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6, fontSize: '0.95rem' }}>
+          {t.sleepTimerDesc}
+        </p>
+
+        {(isTimerActive || stopAfterTrack) && (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '12px',
+              background: 'var(--accent-soft)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              color: 'var(--accent)',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>
+              {stopAfterTrack
+                ? t.sleepTimerWillStopAfterTrack
+                : formatMsg(t.sleepTimerRemaining, { time: formatCountdown(remainingSec) })}
+            </span>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => {
+                onCancelTimer();
+                onClose();
+              }}
+            >
+              {t.sleepTimerCancelBtn}
+            </button>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{t.sleepTimerQuickLabel}</span>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: '8px',
+            }}
+          >
+            {presets.map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  onSetMinutes(m);
+                  onClose();
+                }}
+              >
+                {formatMsg(t.sleepTimerMinutes, { m })}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                onSetStopAfterTrack();
+                onClose();
+              }}
+            >
+              {t.sleepTimerStopAfterTrack}
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{t.sleepTimerCustomLabel}</span>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <input
+              type="time"
+              className="text-input"
+              value={customTime}
+              onChange={(e) => setCustomTime(e.target.value)}
+              style={{ flex: 1 }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!customTime}
+              onClick={() => {
+                onSetStopAtTime(customTime);
+                onClose();
+              }}
+            >
+              <Check size={18} />
+              {t.sleepTimerSetTimeBtn}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
