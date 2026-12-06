@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -53,6 +53,48 @@ function formatDuration(sec: number | null): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+interface DragHandleProps {
+  trackId: string;
+  title: string;
+  onStartDrag: (trackId: string) => void;
+}
+
+const DragHandle: React.FC<DragHandleProps> = ({ trackId, title, onStartDrag }) => {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      onStartDrag(trackId);
+    };
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    return () => el.removeEventListener('touchstart', onTouchStart);
+  }, [trackId, onStartDrag]);
+
+  return (
+    <div
+      ref={ref}
+      className="drag-handle"
+      onPointerDown={(e) => {
+        if (e.pointerType === 'touch') return;
+        e.preventDefault();
+        window.getSelection()?.removeAllRanges();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        onStartDrag(trackId);
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      title={title}
+      aria-label={title}
+    >
+      <GripVertical size={20} />
+    </div>
+  );
+};
+
 export const TrackList: React.FC<TrackListProps> = ({
   tracks,
   runtimeFiles,
@@ -105,6 +147,43 @@ export const TrackList: React.FC<TrackListProps> = ({
   const visibleIds = useMemo(() => filteredTracks.map((t) => t.id), [filteredTracks]);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedSet.has(id));
+
+  const filteredTracksRef = useRef(filteredTracks);
+  filteredTracksRef.current = filteredTracks;
+  const onReorderTrackRef = useRef(onReorderTrack);
+  onReorderTrackRef.current = onReorderTrack;
+
+  const reorderAtClientY = useCallback((activeId: string, y: number) => {
+    for (const t of filteredTracksRef.current) {
+      if (t.id === activeId) continue;
+      const el = rowRefs.current.get(t.id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom) {
+        onReorderTrackRef.current(activeId, t.id);
+        break;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!draggingId || !canReorder) return;
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      e.preventDefault();
+      reorderAtClientY(draggingId, e.touches[0].clientY);
+    };
+    const stopTouchDrag = () => setDraggingId(null);
+
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchend', stopTouchDrag);
+    window.addEventListener('touchcancel', stopTouchDrag);
+    return () => {
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', stopTouchDrag);
+      window.removeEventListener('touchcancel', stopTouchDrag);
+    };
+  }, [draggingId, canReorder, reorderAtClientY]);
 
   return (
     <>
@@ -179,21 +258,15 @@ export const TrackList: React.FC<TrackListProps> = ({
       <div
         className={`track-list ${draggingId ? 'is-dragging-list' : ''}`}
         onPointerMove={(e) => {
-          if (!canReorder || !draggingId) return;
-          const y = e.clientY;
-          for (const t of filteredTracks) {
-            if (t.id === draggingId) continue;
-            const el = rowRefs.current.get(t.id);
-            if (!el) continue;
-            const rect = el.getBoundingClientRect();
-            if (y >= rect.top && y <= rect.bottom) {
-              onReorderTrack(draggingId, t.id);
-              break;
-            }
-          }
+          if (e.pointerType === 'touch' || !canReorder || !draggingId) return;
+          reorderAtClientY(draggingId, e.clientY);
         }}
-        onPointerUp={() => setDraggingId(null)}
-        onPointerCancel={() => setDraggingId(null)}
+        onPointerUp={(e) => {
+          if (e.pointerType !== 'touch') setDraggingId(null);
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerType !== 'touch') setDraggingId(null);
+        }}
       >
         {filteredTracks.length === 0 ? (
           <div
@@ -242,20 +315,11 @@ export const TrackList: React.FC<TrackListProps> = ({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {canReorder && (
-                    <span
-                      className="drag-handle"
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        window.getSelection()?.removeAllRanges();
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                        setDraggingId(track.id);
-                      }}
-                      onContextMenu={(e) => e.preventDefault()}
+                    <DragHandle
+                      trackId={track.id}
                       title={t.dragReorderTitle}
-                      aria-label={t.dragReorderTitle}
-                    >
-                      <GripVertical size={20} />
-                    </span>
+                      onStartDrag={setDraggingId}
+                    />
                   )}
 
                   <button
