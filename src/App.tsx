@@ -127,7 +127,7 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     const themeColorMap: Record<ThemeId, string> = {
       'morandi-blue': '#0f1521',
-      'morandi-rose': '#1a1216',
+      'morandi-rose': '#422933',
       'morandi-oat': '#f2efe9',
       'morandi-sage': '#ecf0ec',
     };
