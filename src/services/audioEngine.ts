@@ -80,7 +80,7 @@ class AudioEngine {
     el.addEventListener('timeupdate', () => {
       if (!isActive()) return;
       const cur = el.currentTime || 0;
-      const dur = el.duration || 0;
+      const dur = this.getStableDuration(el);
 
       // Guard against unexpected mobile browser jump-back to 0:00 mid-playback
       if (
@@ -105,6 +105,7 @@ class AudioEngine {
       } else if (cur > 0) {
         this.lastProgressAt = Date.now();
         this.isBuffering = false;
+        this.lastValidTime = cur;
       }
 
       this.callbacks.onTimeUpdate?.(cur, dur);
@@ -126,26 +127,28 @@ class AudioEngine {
     el.addEventListener('loadedmetadata', () => {
       if (!isActive()) return;
       const cur = el.currentTime || 0;
-      const dur = el.duration || 0;
-      if (Number.isFinite(dur) && dur > this.initialDuration) {
-        this.initialDuration = dur;
-      }
+      const dur = this.getStableDuration(el);
+      this.callbacks.onTimeUpdate?.(cur, dur);
+      this.updateMediaSessionPosition(cur, dur);
+    });
+    el.addEventListener('durationchange', () => {
+      if (!isActive()) return;
+      const cur = el.currentTime || 0;
+      const dur = this.getStableDuration(el);
       this.callbacks.onTimeUpdate?.(cur, dur);
       this.updateMediaSessionPosition(cur, dur);
     });
     el.addEventListener('ended', () => {
       if (!isActive()) return;
-      const dur = el.duration || 0;
-      const knownDuration = Math.max(
-        this.initialDuration,
-        Number.isFinite(dur) ? dur : 0
-      );
+      const cur = el.currentTime || 0;
+      const knownDuration = this.getStableDuration(el);
 
-      // Guard against premature 'ended' fired mid-track on large/VBR files without breaking lockscreen MediaSession
+      // Guard against premature 'ended' fired mid-track only on long audio files (>= 10 min)
       if (
-        knownDuration > 20 &&
+        knownDuration >= 600 &&
         this.lastValidTime > 10 &&
-        this.lastValidTime < knownDuration - 8
+        this.lastValidTime < knownDuration - 15 &&
+        cur < knownDuration - 15
       ) {
         if (this.recoveryAttempts < 2) {
           this.recoveryAttempts++;
@@ -331,13 +334,26 @@ class AudioEngine {
     this.applyEq();
   }
 
+  private getStableDuration(el: HTMLAudioElement): number {
+    const raw = el.duration;
+    if (Number.isFinite(raw) && raw > this.initialDuration) {
+      this.initialDuration = raw;
+    }
+    return this.initialDuration > 0
+      ? this.initialDuration
+      : Number.isFinite(raw) && raw > 0
+        ? raw
+        : 0;
+  }
+
   public async loadAndPlay(
     file: File,
     trackGain: number,
     muted: boolean,
     playlistGain: number,
     eqBands?: number[],
-    eqEnabled = true
+    eqEnabled = true,
+    knownDuration?: number | null
   ): Promise<void> {
     if (!this.lockscreenDirectMode) {
       this.ensureGraph();
@@ -356,7 +372,10 @@ class AudioEngine {
     this.lastValidTime = 0;
     this.lastProgressAt = 0;
     this.isBuffering = false;
-    this.initialDuration = 0;
+    this.initialDuration =
+      knownDuration && Number.isFinite(knownDuration) && knownDuration > 0
+        ? knownDuration
+        : 0;
     this.recoveryAttempts = 0;
     this.manualSeekLockUntil = 0;
     const el = this.activeAudio;
@@ -450,7 +469,7 @@ class AudioEngine {
   public seek(seconds: number): void {
     if (!Number.isFinite(seconds)) return;
     const el = this.activeAudio;
-    const duration = el.duration || 0;
+    const duration = this.getStableDuration(el);
     const target = Math.max(0, Math.min(seconds, duration));
     this.manualSeekLockUntil = Date.now() + 1000;
     this.lastValidTime = target;

@@ -598,7 +598,8 @@ export function App() {
           track.muted,
           playlistGain,
           track.eqBands,
-          track.eqEnabled ?? true
+          track.eqEnabled ?? true,
+          track.duration
         );
       } catch {
         setStatusMessage(tRef.current.msgPlayFailed);
