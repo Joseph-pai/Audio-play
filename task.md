@@ -158,4 +158,5 @@
 ## Phase 33：新增階段一桌面端（`.exe` / `.dmg`）Electron 打包與 GitHub Actions 工作流程
 - [x] **Task 33.1**：新增 `electron/main.cjs`（以安全 `app://` 協定載入 `dist/`，維持 `IndexedDB` 持久化與零 `src/` 改動）與 `electron-builder.yml`
 - [x] **Task 33.2**：新增 `.github/workflows/build-desktop.yml`，支援從 GitHub Actions 網頁手動觸發或推送 `v*` 標籤自動雲端編譯 Windows `.exe` 與 macOS `.dmg`（不影響 Netlify 網頁版建置）
+- [x] **Task 33.3**：在 Electron 桌面版（`.dmg` / `.exe`）強制維持 Web Audio 模式並隱藏「鎖屏有聲」開關（`backgroundThrottling: false`），確保桌面端背景播放與 15 段 EQ 同時生效；並將版本號更新為 `V3.0`（`3.0.0`）
 

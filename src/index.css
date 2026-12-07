@@ -236,6 +236,16 @@ input[type='range']::-moz-range-thumb {
   letter-spacing: -0.02em;
 }
 
+.brand-version {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border-strong);
+}
+
 .brand-badge {
   font-size: 0.78rem;
   font-weight: 700;

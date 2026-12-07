@@ -312,10 +312,15 @@ export function App() {
       }
 
       const ua = window.navigator.userAgent;
+      const isElectronDesktop = /Electron/i.test(ua);
       const isIOS =
         /iPhone|iPad|iPod/i.test(ua) ||
         (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
-      const initialLockMode = savedLockMode !== null ? savedLockMode : isIOS;
+      const initialLockMode = isElectronDesktop
+        ? false
+        : savedLockMode !== null
+          ? savedLockMode
+          : isIOS;
       setLockscreenDirectMode(initialLockMode);
       void audioEngine.setLockscreenDirectMode(initialLockMode);
 
@@ -1393,6 +1398,7 @@ export function App() {
       <header className="app-header">
         <div className="brand">
           <span className="brand-title">Audio Play</span>
+          <span className="brand-version">V3.0</span>
         </div>
 
         <div className="header-actions top-tabs-bar">
@@ -1493,15 +1499,17 @@ export function App() {
               {showLoudnessSettings ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </button>
 
-            <button
-              type="button"
-              className={`btn btn-sm ${lockscreenDirectMode ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={handleToggleLockscreenDirectMode}
-              title={t.lockscreenTitle}
-            >
-              <Lock size={17} />
-              <span>{lockscreenDirectMode ? t.lockscreenOn : t.lockscreenOff}</span>
-            </button>
+            {!/Electron/i.test(window.navigator.userAgent) && (
+              <button
+                type="button"
+                className={`btn btn-sm ${lockscreenDirectMode ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={handleToggleLockscreenDirectMode}
+                title={t.lockscreenTitle}
+              >
+                <Lock size={17} />
+                <span>{lockscreenDirectMode ? t.lockscreenOn : t.lockscreenOff}</span>
+              </button>
+            )}
 
             {'wakeLock' in navigator && (
               <button
