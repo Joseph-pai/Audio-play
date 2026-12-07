@@ -155,3 +155,7 @@
 - [x] **Task 32.2**：擴充 `TrackEqModal` 支援「全域 EQ」模式（15 段頻段、5 種預設、開關、歸零與鎖屏提示），並在單曲 EQ 彈窗提醒全域 EQ 覆蓋狀態
 - [x] **Task 32.3**：於 `App.tsx` 實作全域 EQ 優先權切換（關閉時自動恢復單曲 EQ）、`IndexedDB` 持久化與 JSON 備份匯出／匯入同步
 
+## Phase 33：新增階段一桌面端（`.exe` / `.dmg`）Electron 打包與 GitHub Actions 工作流程
+- [x] **Task 33.1**：新增 `electron/main.cjs`（以安全 `app://` 協定載入 `dist/`，維持 `IndexedDB` 持久化與零 `src/` 改動）與 `electron-builder.yml`
+- [x] **Task 33.2**：新增 `.github/workflows/build-desktop.yml`，支援從 GitHub Actions 網頁手動觸發或推送 `v*` 標籤自動雲端編譯 Windows `.exe` 與 macOS `.dmg`（不影響 Netlify 網頁版建置）
+
