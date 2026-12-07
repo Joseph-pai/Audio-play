@@ -571,7 +571,15 @@ input[type='range']::-moz-range-thumb {
   border: 1px solid rgba(245, 158, 11, 0.4);
   color: #fbbf24;
   font-size: 0.88rem;
+  font-weight: 600;
   line-height: 1.5;
+}
+
+:root[data-theme='morandi-oat'] .eq-lockscreen-banner,
+:root[data-theme='morandi-sage'] .eq-lockscreen-banner {
+  background: rgba(180, 110, 15, 0.14);
+  border-color: rgba(160, 95, 10, 0.42);
+  color: #6e3f00;
 }
 
 .eq-bands-scroll {
