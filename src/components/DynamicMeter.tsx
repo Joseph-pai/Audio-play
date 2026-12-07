@@ -26,8 +26,14 @@ export const DynamicMeter: React.FC<DynamicMeterProps> = ({ isPlaying, compact =
 
       ctx.clearRect(0, 0, width, height);
 
+      const styles = getComputedStyle(document.documentElement);
+      const meterBg = styles.getPropertyValue('--meter-bg').trim() || 'rgba(15, 21, 33, 0.85)';
+      const accentColor = styles.getPropertyValue('--accent').trim() || '#6ba6c9';
+      const indigoColor = styles.getPropertyValue('--accent-indigo').trim() || '#8c9cc9';
+      const pinkColor = styles.getPropertyValue('--accent-pink').trim() || '#d48ca6';
+
       // Background
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.fillStyle = meterBg;
       ctx.fillRect(0, 0, width, height);
 
       const barCount = compact ? 16 : 24;
@@ -42,9 +48,9 @@ export const DynamicMeter: React.FC<DynamicMeterProps> = ({ isPlaying, compact =
         const y = height - barHeight;
 
         const grad = ctx.createLinearGradient(0, height, 0, 0);
-        grad.addColorStop(0, '#38bdf8');
-        grad.addColorStop(0.65, '#818cf8');
-        grad.addColorStop(1, '#f472b6');
+        grad.addColorStop(0, accentColor);
+        grad.addColorStop(0.65, indigoColor);
+        grad.addColorStop(1, pinkColor);
 
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -64,7 +70,9 @@ export const DynamicMeter: React.FC<DynamicMeterProps> = ({ isPlaying, compact =
     };
 
     draw();
+    window.addEventListener('themechange', draw);
     return () => {
+      window.removeEventListener('themechange', draw);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [isPlaying, compact]);

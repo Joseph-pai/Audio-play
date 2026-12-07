@@ -35,6 +35,7 @@ import {
   type BackupData,
   type PlaybackMode,
   type PlaylistFolder,
+  type ThemeId,
   type Track,
 } from './types';
 import { db } from './services/db';
@@ -111,6 +112,7 @@ export function App() {
   const [reauthDismissed, setReauthDismissed] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [langPref, setLangPref] = useState<LanguagePref>('auto');
+  const [theme, setTheme] = useState<ThemeId>('morandi-blue');
 
   const locale = useMemo(() => resolveLocale(langPref), [langPref]);
   const t = DICTIONARIES[locale];
@@ -120,6 +122,21 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const themeColorMap: Record<ThemeId, string> = {
+      'morandi-blue': '#0f1521',
+      'morandi-rose': '#1a1216',
+      'morandi-oat': '#f2efe9',
+      'morandi-sage': '#ecf0ec',
+    };
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', themeColorMap[theme]);
+    }
+    window.dispatchEvent(new Event('themechange'));
+  }, [theme]);
   const [isStandalone, setIsStandalone] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [installPlatform, setInstallPlatform] = useState<InstallPlatform>('desktop');
@@ -256,7 +273,7 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder, savedLangPref] = await Promise.all([
+      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder, savedLangPref, savedTheme] = await Promise.all([
         db.getAllTracks(),
         db.getAllFolders(),
         db.getDirectoryHandles(),
@@ -266,6 +283,7 @@ export function App() {
         db.getSetting<boolean>('lockscreenDirectMode'),
         db.getSetting<string[]>('libraryOrder'),
         db.getSetting<LanguagePref>('languagePref'),
+        db.getSetting<ThemeId>('theme'),
       ]);
       if (!mounted) return;
       setTracks(loadedTracks);
@@ -275,6 +293,7 @@ export function App() {
       if (Array.isArray(savedQueue)) setPlayQueueIds(savedQueue);
       if (Array.isArray(savedLibraryOrder)) setLibraryOrder(savedLibraryOrder);
       if (savedLangPref) setLangPref(savedLangPref);
+      if (savedTheme) setTheme(savedTheme);
       if (cachedFiles.size > 0) {
         setRuntimeFiles(cachedFiles);
       }
@@ -1381,6 +1400,23 @@ export function App() {
               <option value="zh-Hans">简体中文</option>
               <option value="en">English</option>
               <option value="ja">日本語</option>
+            </select>
+
+            <select
+              value={theme}
+              onChange={(e) => {
+                const next = e.target.value as ThemeId;
+                setTheme(next);
+                void db.saveSetting('theme', next);
+              }}
+              aria-label={t.themeLabel}
+              title={t.themeLabel}
+              className="top-panel-select"
+            >
+              <option value="morandi-blue">{t.themeMorandiBlue}</option>
+              <option value="morandi-rose">{t.themeMorandiRose}</option>
+              <option value="morandi-oat">{t.themeMorandiOat}</option>
+              <option value="morandi-sage">{t.themeMorandiSage}</option>
             </select>
 
             <button

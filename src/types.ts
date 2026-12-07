@@ -1,5 +1,7 @@
 export type PlaybackMode = 'sequence' | 'repeat-one' | 'shuffle';
 
+export type ThemeId = 'morandi-blue' | 'morandi-rose' | 'morandi-oat' | 'morandi-sage';
+
 export const EQ_BANDS = [
   { freq: 20, label: '20Hz' },
   { freq: 60, label: '60Hz' },
