@@ -150,3 +150,8 @@
 - [x] **Task 31.1**：於 `AudioEngine` 新增 `getStableDuration()`（以 `initialDuration` 及 `track.duration` 向上鎖定真實總時長），避免 iOS Safari `seek()` 後回報縮水的 `el.duration` 蓋寫播放器總時長與拖曳上限
 - [x] **Task 31.2**：將 `ended` 事件的「大音頻中斷保護」門檻調整為僅對 `>= 600` 秒（10 分鐘以上）的長音頻且落後結尾超過 `15` 秒時才觸發，並於 `seek()` 後同步更新 `lastValidTime`，確保一般歌曲播完正常切換下一首
 
+## Phase 32：新增底部播放器全域 15 段 EQ 功能
+- [x] **Task 32.1**：於 `PlayerBar` 控制列右側加入全域 `EQ` 按鈕，啟用時亮主色提示
+- [x] **Task 32.2**：擴充 `TrackEqModal` 支援「全域 EQ」模式（15 段頻段、5 種預設、開關、歸零與鎖屏提示），並在單曲 EQ 彈窗提醒全域 EQ 覆蓋狀態
+- [x] **Task 32.3**：於 `App.tsx` 實作全域 EQ 優先權切換（關閉時自動恢復單曲 EQ）、`IndexedDB` 持久化與 JSON 備份匯出／匯入同步
+

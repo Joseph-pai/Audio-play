@@ -33,6 +33,7 @@ import {
   ALL_LIBRARY_ID,
   normalizeEqBands,
   type BackupData,
+  type GlobalEqConfig,
   type PlaybackMode,
   type PlaylistFolder,
   type ThemeId,
@@ -152,6 +153,13 @@ export function App() {
 
   const [renamingTrack, setRenamingTrack] = useState<Track | null>(null);
   const [eqModalTrackId, setEqModalTrackId] = useState<string | null>(null);
+  const [globalEqModalOpen, setGlobalEqModalOpen] = useState(false);
+  const [globalEqBands, setGlobalEqBands] = useState<number[]>(() => normalizeEqBands());
+  const [globalEqEnabled, setGlobalEqEnabled] = useState(false);
+  const globalEqBandsRef = useRef(globalEqBands);
+  globalEqBandsRef.current = globalEqBands;
+  const globalEqEnabledRef = useRef(globalEqEnabled);
+  globalEqEnabledRef.current = globalEqEnabled;
   const [assignModalTrackIds, setAssignModalTrackIds] = useState<string[] | null>(null);
   const [importPlaylistPrompt, setImportPlaylistPrompt] = useState<{
     open: boolean;
@@ -273,7 +281,7 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder, savedLangPref, savedTheme] = await Promise.all([
+      const [loadedTracks, loadedFolders, handles, savedMode, cachedFiles, savedQueue, savedLockMode, savedLibraryOrder, savedLangPref, savedTheme, savedGlobalEq] = await Promise.all([
         db.getAllTracks(),
         db.getAllFolders(),
         db.getDirectoryHandles(),
@@ -284,6 +292,7 @@ export function App() {
         db.getSetting<string[]>('libraryOrder'),
         db.getSetting<LanguagePref>('languagePref'),
         db.getSetting<ThemeId>('theme'),
+        db.getSetting<GlobalEqConfig>('globalEq'),
       ]);
       if (!mounted) return;
       setTracks(loadedTracks);
@@ -294,6 +303,10 @@ export function App() {
       if (Array.isArray(savedLibraryOrder)) setLibraryOrder(savedLibraryOrder);
       if (savedLangPref) setLangPref(savedLangPref);
       if (savedTheme) setTheme(savedTheme);
+      if (savedGlobalEq) {
+        setGlobalEqBands(normalizeEqBands(savedGlobalEq.bands));
+        setGlobalEqEnabled(Boolean(savedGlobalEq.enabled));
+      }
       if (cachedFiles.size > 0) {
         setRuntimeFiles(cachedFiles);
       }
@@ -597,8 +610,8 @@ export function App() {
           track.volumeGain,
           track.muted,
           playlistGain,
-          track.eqBands,
-          track.eqEnabled ?? true,
+          globalEqEnabledRef.current ? globalEqBandsRef.current : track.eqBands,
+          globalEqEnabledRef.current ? true : (track.eqEnabled ?? true),
           track.duration
         );
       } catch {
@@ -816,12 +829,26 @@ export function App() {
         if (t.id !== trackId) return t;
         const updated = { ...t, eqBands: normalized, eqEnabled };
         void db.saveTrack(updated);
-        if (currentTrackId === trackId) {
+        if (currentTrackId === trackId && !globalEqEnabled) {
           audioEngine.setTrackEq(normalized, eqEnabled);
         }
         return updated;
       })
     );
+  };
+
+  const handleUpdateGlobalEq = (eqBands: number[], eqEnabled: boolean) => {
+    const normalized = normalizeEqBands(eqBands);
+    setGlobalEqBands(normalized);
+    setGlobalEqEnabled(eqEnabled);
+    void db.saveSetting('globalEq', { bands: normalized, enabled: eqEnabled });
+    if (eqEnabled) {
+      audioEngine.setTrackEq(normalized, true);
+    } else if (currentTrack) {
+      audioEngine.setTrackEq(currentTrack.eqBands, currentTrack.eqEnabled ?? true);
+    } else {
+      audioEngine.setTrackEq(normalizeEqBands(), false);
+    }
   };
 
   const handleRenameTrack = (trackId: string, customTitle: string | null) => {
@@ -1135,6 +1162,7 @@ export function App() {
         eqEnabled: t.eqEnabled,
       })),
       folders,
+      globalEq: { bands: globalEqBands, enabled: globalEqEnabled },
     };
 
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -1199,7 +1227,21 @@ export function App() {
       setFolders(parsed.folders);
       await db.saveTracks(nextTracks);
       await db.saveFolders(parsed.folders);
-      if (currentTrackId) {
+      if (parsed.globalEq) {
+        const nextBands = normalizeEqBands(parsed.globalEq.bands);
+        const nextEnabled = Boolean(parsed.globalEq.enabled);
+        setGlobalEqBands(nextBands);
+        setGlobalEqEnabled(nextEnabled);
+        await db.saveSetting('globalEq', { bands: nextBands, enabled: nextEnabled });
+        if (nextEnabled) {
+          audioEngine.setTrackEq(nextBands, true);
+        } else if (currentTrackId) {
+          const activeTrack = nextTracks.find((tr) => tr.id === currentTrackId);
+          if (activeTrack) {
+            audioEngine.setTrackEq(activeTrack.eqBands, activeTrack.eqEnabled ?? true);
+          }
+        }
+      } else if (currentTrackId && !globalEqEnabled) {
         const activeTrack = nextTracks.find((tr) => tr.id === currentTrackId);
         if (activeTrack) {
           audioEngine.setTrackEq(activeTrack.eqBands, activeTrack.eqEnabled ?? true);
@@ -1830,6 +1872,8 @@ export function App() {
         onTrackVolumeChange={handleTrackVolumeChange}
         onToggleTrackMute={handleToggleTrackMute}
         onFolderOffsetChange={handleFolderOffsetChange}
+        globalEqActive={globalEqEnabled}
+        onOpenGlobalEq={() => setGlobalEqModalOpen(true)}
       />
 
       {/* Modals */}
@@ -1908,11 +1952,18 @@ export function App() {
       />
 
       <TrackEqModal
-        isOpen={eqModalTrackId !== null}
+        isOpen={globalEqModalOpen || eqModalTrackId !== null}
+        mode={globalEqModalOpen ? 'global' : 'track'}
         track={eqModalTrackId ? (tracks.find((tr) => tr.id === eqModalTrackId) ?? null) : null}
+        globalEqBands={globalEqBands}
+        globalEqEnabled={globalEqEnabled}
         lockscreenDirectMode={lockscreenDirectMode}
-        onClose={() => setEqModalTrackId(null)}
+        onClose={() => {
+          setGlobalEqModalOpen(false);
+          setEqModalTrackId(null);
+        }}
         onUpdateEq={handleUpdateTrackEq}
+        onUpdateGlobalEq={handleUpdateGlobalEq}
       />
       </div>
     </I18nContext.Provider>

@@ -32,6 +32,8 @@ interface PlayerBarProps {
   onTrackVolumeChange: (trackId: string, gain: number) => void;
   onToggleTrackMute: (trackId: string) => void;
   onFolderOffsetChange: (folderId: string, offsetDb: number) => void;
+  globalEqActive: boolean;
+  onOpenGlobalEq: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -58,6 +60,8 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   onTrackVolumeChange,
   onToggleTrackMute,
   onFolderOffsetChange,
+  globalEqActive,
+  onOpenGlobalEq,
 }) => {
   const { t } = useI18n();
   const trackTitle = currentTrack
@@ -148,6 +152,17 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             aria-label={t.nextTrack}
           >
             <SkipForward size={22} />
+          </button>
+
+          <button
+            type="button"
+            className={`btn btn-sm ${globalEqActive ? 'btn-primary' : 'btn-secondary'}`}
+            style={{ minHeight: '36px', padding: '4px 10px' }}
+            onClick={onOpenGlobalEq}
+            title={t.globalEqTitle}
+          >
+            <Sliders size={15} />
+            <span>{t.eqBtn}</span>
           </button>
         </div>
 

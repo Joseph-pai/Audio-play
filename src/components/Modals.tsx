@@ -1041,10 +1041,14 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
 
 interface TrackEqModalProps {
   isOpen: boolean;
+  mode?: 'track' | 'global';
   track: Track | null;
+  globalEqBands?: number[];
+  globalEqEnabled?: boolean;
   lockscreenDirectMode: boolean;
   onClose: () => void;
   onUpdateEq: (trackId: string, eqBands: number[], eqEnabled: boolean) => void;
+  onUpdateGlobalEq?: (eqBands: number[], eqEnabled: boolean) => void;
 }
 
 const EQ_PRESETS: Array<{
@@ -1060,22 +1064,37 @@ const EQ_PRESETS: Array<{
 
 export const TrackEqModal: React.FC<TrackEqModalProps> = ({
   isOpen,
+  mode = 'track',
   track,
+  globalEqBands,
+  globalEqEnabled = false,
   lockscreenDirectMode,
   onClose,
   onUpdateEq,
+  onUpdateGlobalEq,
 }) => {
   const { t } = useI18n();
-  if (!isOpen || !track) return null;
+  const isGlobal = mode === 'global';
+  if (!isOpen || (!isGlobal && !track)) return null;
 
-  const bands = normalizeEqBands(track.eqBands);
-  const enabled = track.eqEnabled ?? true;
-  const displayTitle = track.customTitle ?? track.parsedTitle;
+  const bands = normalizeEqBands(isGlobal ? globalEqBands : track?.eqBands);
+  const enabled = isGlobal ? globalEqEnabled : (track?.eqEnabled ?? true);
+  const modalTitle = isGlobal ? t.globalEqTitle : t.eqModalTitle;
+  const subtitle = isGlobal ? t.globalEqSubtitle : (track?.customTitle ?? track?.parsedTitle ?? '');
+  const toggleLabel = isGlobal ? t.globalEqEnabledLabel : t.eqEnabledLabel;
+
+  const applyUpdate = (nextBands: number[], nextEnabled: boolean) => {
+    if (isGlobal) {
+      onUpdateGlobalEq?.(nextBands, nextEnabled);
+    } else if (track) {
+      onUpdateEq(track.id, nextBands, nextEnabled);
+    }
+  };
 
   const handleBandChange = (index: number, value: number) => {
     const next = [...bands];
     next[index] = value;
-    onUpdateEq(track.id, next, true);
+    applyUpdate(next, true);
   };
 
   return (
@@ -1098,7 +1117,7 @@ export const TrackEqModal: React.FC<TrackEqModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <Sliders size={22} color="var(--accent)" style={{ flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: '1.2rem' }}>{t.eqModalTitle}</h2>
+              <h2 style={{ margin: 0, fontSize: '1.2rem' }}>{modalTitle}</h2>
               <div
                 style={{
                   fontSize: '0.88rem',
@@ -1108,7 +1127,7 @@ export const TrackEqModal: React.FC<TrackEqModalProps> = ({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {displayTitle}
+                {subtitle}
               </div>
             </div>
           </div>
@@ -1124,20 +1143,26 @@ export const TrackEqModal: React.FC<TrackEqModalProps> = ({
           </div>
         )}
 
+        {!isGlobal && globalEqEnabled && (
+          <div className="eq-lockscreen-banner">
+            {t.globalEqOverrideNotice}
+          </div>
+        )}
+
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
           <button
             type="button"
             className={`btn btn-sm ${enabled ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => onUpdateEq(track.id, bands, !enabled)}
+            onClick={() => applyUpdate(bands, !enabled)}
           >
             {enabled ? <CheckSquare size={16} /> : <Square size={16} />}
-            {t.eqEnabledLabel}
+            {toggleLabel}
           </button>
 
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => onUpdateEq(track.id, normalizeEqBands(), enabled)}
+            onClick={() => applyUpdate(normalizeEqBands(), enabled)}
           >
             <RotateCcw size={15} />
             {t.eqResetBtn}
@@ -1151,7 +1176,7 @@ export const TrackEqModal: React.FC<TrackEqModalProps> = ({
               type="button"
               className="btn btn-secondary btn-sm"
               style={{ minHeight: '32px', padding: '4px 10px', fontSize: '0.82rem' }}
-              onClick={() => onUpdateEq(track.id, [...preset.bands], true)}
+              onClick={() => applyUpdate([...preset.bands], true)}
             >
               {t[preset.key]}
             </button>

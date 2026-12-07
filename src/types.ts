@@ -81,12 +81,18 @@ export interface BackupTrackMeta {
   eqEnabled?: boolean;
 }
 
+export interface GlobalEqConfig {
+  bands: number[];
+  enabled: boolean;
+}
+
 export interface BackupData {
   version: 1;
   app: 'PulseDeck';
   exportedAt: string;
   tracks: BackupTrackMeta[];
   folders: PlaylistFolder[];
+  globalEq?: GlobalEqConfig;
 }
 
 export interface AudioMeterData {
