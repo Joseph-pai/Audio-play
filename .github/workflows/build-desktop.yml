@@ -1,0 +1,66 @@
+name: Build Desktop App (.exe / .dmg)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            artifact-name: Audio-Play-Windows-exe
+            file-glob: |
+              release/*.exe
+          - os: macos-latest
+            platform: mac
+            artifact-name: Audio-Play-macOS-dmg
+            file-glob: |
+              release/*.dmg
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Install Electron & electron-builder
+        run: npm install --no-save electron@33 electron-builder@25
+
+      - name: Package desktop app (${{ matrix.platform }})
+        run: npx electron-builder --${{ matrix.platform }} --config electron-builder.yml --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact-name }}
+          path: ${{ matrix.file-glob }}
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.file-glob }}
