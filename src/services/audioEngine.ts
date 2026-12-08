@@ -8,6 +8,7 @@ export interface AudioEngineCallbacks {
 }
 
 const MAX_ENVELOPE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB limit to prevent mobile OOM
+const MAX_PRELOAD_AUTO_BYTES = 80 * 1024 * 1024; // Preload full buffer up to 80 MB for reliable iOS lockscreen playback
 
 class AudioEngine {
   private webAudio: HTMLAudioElement;
@@ -74,6 +75,21 @@ class AudioEngine {
       el.crossOrigin = 'anonymous';
     }
     el.setAttribute('playsinline', 'true');
+    el.setAttribute('webkit-playsinline', 'true');
+    el.style.display = 'none';
+    if (typeof document !== 'undefined') {
+      if (document.body) {
+        document.body.appendChild(el);
+      } else {
+        document.addEventListener(
+          'DOMContentLoaded',
+          () => {
+            document.body?.appendChild(el);
+          },
+          { once: true }
+        );
+      }
+    }
 
     const isActive = () => this.lockscreenDirectMode === isDirect;
 
@@ -379,6 +395,7 @@ class AudioEngine {
     this.recoveryAttempts = 0;
     this.manualSeekLockUntil = 0;
     const el = this.activeAudio;
+    el.preload = file.size <= MAX_PRELOAD_AUTO_BYTES ? 'auto' : 'metadata';
     el.src = url;
 
     this.currentTrackGain = trackGain;
@@ -390,9 +407,18 @@ class AudioEngine {
     if (!this.lockscreenDirectMode && this.ctx && this.ctx.state === 'suspended') {
       await this.ctx.resume().catch(() => {});
     }
-    this.extractDirectEnvelope(file);
+    if (this.lockscreenDirectMode) {
+      this.envelopeToken++;
+      this.directEnvelope = null;
+    } else {
+      this.extractDirectEnvelope(file);
+    }
     await el.play();
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = 'playing';
+    }
     this.applyMediaSessionHandlers();
+    this.updateMediaSessionPosition(el.currentTime || 0, this.getStableDuration(el));
   }
 
   private extractDirectEnvelope(file: File): void {

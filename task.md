@@ -160,3 +160,8 @@
 - [x] **Task 33.2**：新增 `.github/workflows/build-desktop.yml`，支援從 GitHub Actions 網頁手動觸發或推送 `v*` 標籤自動雲端編譯 Windows `.exe` 與 macOS `.dmg`（不影響 Netlify 網頁版建置）
 - [x] **Task 33.3**：在 Electron 桌面版（`.dmg` / `.exe`）強制維持 Web Audio 模式並隱藏「鎖屏有聲」開關（`backgroundThrottling: false`），確保桌面端背景播放與 15 段 EQ 同時生效；並將版本號更新為 `V3.0`（`3.0.0`）
 
+## Phase 34：強化 iPhone PWA 鎖屏有聲模式下手動熄屏持續播放穩定性
+- [x] **Task 34.1**：將 `webAudio` 與 `directAudio` 隱藏掛載至 `document.body`，避免 iOS PWA 熄屏後回收游離音頻節點
+- [x] **Task 34.2**：依檔案大小動態切換 `preload`（`<= 80 MB` 採 `auto` 預讀完整緩衝，`> 80 MB` 維持 `metadata` 防 OOM），並於 `lockscreenDirectMode` 下跳過臨時 `AudioContext` 波形解碼以防止干擾 `AVAudioSession`
+- [x] **Task 34.3**：於 `loadAndPlay` 播放後主動同步 `navigator.mediaSession.playbackState = 'playing'` 與進度狀態
+
