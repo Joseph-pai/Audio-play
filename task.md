@@ -165,3 +165,8 @@
 - [x] **Task 34.2**：依檔案大小動態切換 `preload`（`<= 80 MB` 採 `auto` 預讀完整緩衝，`> 80 MB` 維持 `metadata` 防 OOM），並於 `lockscreenDirectMode` 下跳過臨時 `AudioContext` 波形解碼以防止干擾 `AVAudioSession`
 - [x] **Task 34.3**：於 `loadAndPlay` 播放後主動同步 `navigator.mediaSession.playbackState = 'playing'` 與進度狀態
 
+## Phase 35：調整首頁播放順序邏輯與歌單上方批次操作列
+- [x] **Task 35.1**：新增 `PLAY_QUEUE_ID` 視圖與 `playbackSourceId` 追蹤，選擇「全部曲庫」、「歌單文件夾」或「播放列表」並點擊歌曲後，嚴格依照該列表目前（含拖曳排序後）的順序播放
+- [x] **Task 35.2**：於歌單名稱上方新增 `.playlist-top-actions` 操作列，常駐顯示「全選曲目」，勾選歌曲後集中顯示「加入播放列表」、「歸類至歌單」、「從歌單移除」與「清除勾選」
+- [x] **Task 35.3**：選擇任何歌單文件夾、全部曲庫或播放列表後自動收合「曲庫設置」，歌單文件夾僅在點擊「曲庫設置」時顯示
+

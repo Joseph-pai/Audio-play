@@ -8,8 +8,10 @@ import {
   Clock,
   Download,
   FileAudio,
+  FolderInput,
   FolderOpen,
   ListMusic,
+  ListPlus,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -31,6 +33,7 @@ import {
 } from './i18n';
 import {
   ALL_LIBRARY_ID,
+  PLAY_QUEUE_ID,
   normalizeEqBands,
   type BackupData,
   type GlobalEqConfig,
@@ -183,6 +186,7 @@ export function App() {
   currentTrackIdRef.current = currentTrackId;
   const selectedFolderIdRef = useRef(selectedFolderId);
   selectedFolderIdRef.current = selectedFolderId;
+  const playbackSourceIdRef = useRef<string>(ALL_LIBRARY_ID);
   const playbackModeRef = useRef(playbackMode);
   playbackModeRef.current = playbackMode;
 
@@ -205,19 +209,8 @@ export function App() {
     });
   }, [tracks, libraryOrder]);
 
-  const displayedTracks = useMemo(() => {
-    if (selectedFolderId === ALL_LIBRARY_ID || !activeFolder) return libraryTracks;
-    const byId = new Map(tracks.map((t) => [t.id, t]));
-    const ordered: Track[] = [];
-    for (const id of activeFolder.trackIds) {
-      const t = byId.get(id);
-      if (t) ordered.push(t);
-    }
-    return ordered;
-  }, [tracks, libraryTracks, selectedFolderId, activeFolder]);
-
-  const displayedTracksRef = useRef(displayedTracks);
-  displayedTracksRef.current = displayedTracks;
+  const libraryTracksRef = useRef(libraryTracks);
+  libraryTracksRef.current = libraryTracks;
 
   const playQueueTracks = useMemo(() => {
     if (playQueueIds.length === 0) return [];
@@ -232,6 +225,21 @@ export function App() {
 
   const playQueueTracksRef = useRef(playQueueTracks);
   playQueueTracksRef.current = playQueueTracks;
+
+  const displayedTracks = useMemo(() => {
+    if (selectedFolderId === PLAY_QUEUE_ID) return playQueueTracks;
+    if (selectedFolderId === ALL_LIBRARY_ID || !activeFolder) return libraryTracks;
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    const ordered: Track[] = [];
+    for (const id of activeFolder.trackIds) {
+      const t = byId.get(id);
+      if (t) ordered.push(t);
+    }
+    return ordered;
+  }, [tracks, libraryTracks, playQueueTracks, selectedFolderId, activeFolder]);
+
+  const displayedTracksRef = useRef(displayedTracks);
+  displayedTracksRef.current = displayedTracks;
 
   const currentTrack = useMemo(
     () => tracks.find((t) => t.id === currentTrackId) ?? null,
@@ -579,8 +587,24 @@ export function App() {
     []
   );
 
+  const getSourceTracks = useCallback((sourceId: string): Track[] => {
+    if (sourceId === PLAY_QUEUE_ID) return playQueueTracksRef.current;
+    if (sourceId === ALL_LIBRARY_ID) return libraryTracksRef.current;
+    const folder = foldersRef.current.find((f) => f.id === sourceId);
+    if (!folder) return libraryTracksRef.current;
+    const byId = new Map(tracksRef.current.map((t) => [t.id, t]));
+    const ordered: Track[] = [];
+    for (const id of folder.trackIds) {
+      const tr = byId.get(id);
+      if (tr) ordered.push(tr);
+    }
+    return ordered;
+  }, []);
+
   const playTrack = useCallback(
-    async (track: Track) => {
+    async (track: Track, sourceIdOverride?: string) => {
+      const sourceId = sourceIdOverride ?? selectedFolderIdRef.current;
+      playbackSourceIdRef.current = sourceId;
       if (currentTrackIdRef.current === track.id) {
         await audioEngine.togglePlayPause();
         return;
@@ -591,7 +615,10 @@ export function App() {
         return;
       }
       setCurrentTrackId(track.id);
-      const folder = foldersRef.current.find((f) => f.id === selectedFolderIdRef.current) ?? null;
+      const folder =
+        sourceId !== ALL_LIBRARY_ID && sourceId !== PLAY_QUEUE_ID
+          ? (foldersRef.current.find((f) => f.id === sourceId) ?? null)
+          : null;
       const folderTracks = folder
         ? tracksRef.current.filter((t) => folder.trackIds.includes(t.id))
         : tracksRef.current;
@@ -607,7 +634,11 @@ export function App() {
       try {
         audioEngine.setMediaSessionMetadata(
           track.customTitle ?? track.parsedTitle,
-          folder ? folder.name : tRef.current.allLibrary,
+          folder
+            ? folder.name
+            : sourceId === PLAY_QUEUE_ID
+              ? tRef.current.playQueueModalTitle
+              : tRef.current.allLibrary,
           tRef.current.mediaArtist
         );
         await audioEngine.loadAndPlay(
@@ -636,10 +667,7 @@ export function App() {
         return;
       }
 
-      const sourceList =
-        playQueueTracksRef.current.length > 0
-          ? playQueueTracksRef.current
-          : displayedTracksRef.current;
+      const sourceList = getSourceTracks(playbackSourceIdRef.current);
       const list = sourceList.filter((t) => runtimeFilesRef.current.has(t.id));
       if (list.length === 0) return;
 
@@ -658,7 +686,7 @@ export function App() {
       }
 
       let nextIdx = 0;
-      if (mode === 'shuffle' && list.length > 1 && playQueueTracksRef.current.length === 0) {
+      if (mode === 'shuffle' && list.length > 1) {
         do {
           nextIdx = Math.floor(Math.random() * list.length);
         } while (nextIdx === curIdx);
@@ -669,17 +697,14 @@ export function App() {
       const nextTrack = list[nextIdx];
       if (nextTrack) {
         currentTrackIdRef.current = null;
-        void playTrack(nextTrack);
+        void playTrack(nextTrack, playbackSourceIdRef.current);
       }
     },
-    [playTrack]
+    [getSourceTracks, playTrack]
   );
 
   const playPrev = useCallback(() => {
-    const sourceList =
-      playQueueTracksRef.current.length > 0
-        ? playQueueTracksRef.current
-        : displayedTracksRef.current;
+    const sourceList = getSourceTracks(playbackSourceIdRef.current);
     const list = sourceList.filter((t) => runtimeFilesRef.current.has(t.id));
     if (list.length === 0) return;
     const curIdx = list.findIndex((t) => t.id === currentTrackIdRef.current);
@@ -687,9 +712,9 @@ export function App() {
     const prevTrack = list[prevIdx];
     if (prevTrack) {
       currentTrackIdRef.current = null;
-      void playTrack(prevTrack);
+      void playTrack(prevTrack, playbackSourceIdRef.current);
     }
-  }, [playTrack]);
+  }, [getSourceTracks, playTrack]);
 
   // Wire audio engine & Media Session callbacks
   useEffect(() => {
@@ -952,8 +977,17 @@ export function App() {
   };
 
   const handleRemoveFromActiveFolder = async (trackIds: string[]) => {
-    if (!activeFolder) return;
     const removeSet = new Set(trackIds);
+    if (selectedFolderId === PLAY_QUEUE_ID) {
+      setPlayQueueIds((prev) => {
+        const next = prev.filter((id) => !removeSet.has(id));
+        void db.saveSetting('playQueueIds', next);
+        return next;
+      });
+      setSelectedIds((prev) => prev.filter((id) => !removeSet.has(id)));
+      return;
+    }
+    if (!activeFolder) return;
     const updated: PlaylistFolder = {
       ...activeFolder,
       trackIds: activeFolder.trackIds.filter((id) => !removeSet.has(id)),
@@ -983,6 +1017,11 @@ export function App() {
 
   const handleReorderTrack = async (fromTrackId: string, toTrackId: string) => {
     if (fromTrackId === toTrackId) return;
+
+    if (selectedFolderId === PLAY_QUEUE_ID) {
+      handleReorderPlayQueue(fromTrackId, toTrackId);
+      return;
+    }
 
     if (activeFolder) {
       const ids = [...activeFolder.trackIds];
@@ -1669,8 +1708,16 @@ export function App() {
 
               <button
                 type="button"
-                className={`btn btn-sm ${playQueueTracks.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => setPlayQueueOpen(true)}
+                className={`btn btn-sm ${
+                  selectedFolderId === PLAY_QUEUE_ID || playQueueTracks.length > 0
+                    ? 'btn-primary'
+                    : 'btn-secondary'
+                }`}
+                onClick={() => {
+                  setSelectedFolderId(PLAY_QUEUE_ID);
+                  setSelectedIds([]);
+                  setActiveTopPanel('none');
+                }}
                 title={t.playQueueBtnTitle}
               >
                 <ListMusic size={17} />
@@ -1724,6 +1771,8 @@ export function App() {
               onClose={() => setActiveTopPanel('none')}
               onSelectFolder={(id) => {
                 setSelectedFolderId(id);
+                setSelectedIds([]);
+                setActiveTopPanel('none');
               }}
               onCreateFolder={(parentId) =>
                 setFolderModal({
@@ -1798,10 +1847,106 @@ export function App() {
       {/* Main Content */}
       <div className="app-body">
         <main className="main-content">
+          {(() => {
+            const q = searchQuery.trim().toLowerCase();
+            const visibleIds = (
+              q
+                ? displayedTracks.filter((tr) => {
+                    const display = (tr.customTitle ?? tr.parsedTitle).toLowerCase();
+                    return (
+                      display.includes(q) ||
+                      tr.originalName.toLowerCase().includes(q) ||
+                      tr.relativePath.toLowerCase().includes(q)
+                    );
+                  })
+                : displayedTracks
+            ).map((tr) => tr.id);
+            const allSelected =
+              visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+            const isPlayQueueView = selectedFolderId === PLAY_QUEUE_ID;
+            const isCustomFolderOrQueue = activeFolder !== null || isPlayQueueView;
+
+            return (
+              <div className="playlist-top-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    allSelected ? setSelectedIds([]) : setSelectedIds(visibleIds)
+                  }
+                  disabled={visibleIds.length === 0}
+                >
+                  {allSelected ? <CheckSquare size={17} /> : <Square size={17} />}
+                  <span>{allSelected ? t.deselectAll : t.selectAll}</span>
+                </button>
+
+                {isPlayQueueView && playQueueTracks.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={handleClearPlayQueue}
+                  >
+                    <Trash2 size={16} />
+                    <span>{t.clearQueueBtn}</span>
+                  </button>
+                )}
+
+                {selectedIds.length > 0 && (
+                  <>
+                    {!isPlayQueueView && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => handleAddToPlayQueue(selectedIds)}
+                      >
+                        <ListPlus size={17} />
+                        <span>{formatMsg(t.addToQueueCount, { count: selectedIds.length })}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setAssignModalTrackIds(selectedIds)}
+                    >
+                      <FolderInput size={17} />
+                      <span>
+                        {formatMsg(t.assignToPlaylistCount, { count: selectedIds.length })}
+                      </span>
+                    </button>
+
+                    {isCustomFolderOrQueue && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleRemoveFromActiveFolder(selectedIds)}
+                      >
+                        <Trash2 size={17} />
+                        <span>{t.removeFromPlaylist}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setSelectedIds([])}
+                    >
+                      <span>{formatMsg(t.clearSelectionCount, { count: selectedIds.length })}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Compact Active Playlist Title Bar */}
           <div className="active-playlist-bar">
             <h1 className="playlist-title">
-              {activeFolder ? activeFolder.name : t.allLibrary}
+              {selectedFolderId === PLAY_QUEUE_ID
+                ? t.playQueueModalTitle
+                : activeFolder
+                  ? activeFolder.name
+                  : t.allLibrary}
             </h1>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
               {formatMsg(t.trackCountText, { count: displayedTracks.length })}
@@ -1816,7 +1961,7 @@ export function App() {
             runtimeFiles={runtimeFiles}
             currentTrackId={currentTrackId}
             isPlaying={isPlaying}
-            isFolderView={activeFolder !== null}
+            isFolderView={activeFolder !== null || selectedFolderId === PLAY_QUEUE_ID}
             activeFolder={activeFolder}
             searchQuery={searchQuery}
             selectedIds={selectedIds}

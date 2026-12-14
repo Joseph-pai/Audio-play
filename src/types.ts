@@ -103,3 +103,4 @@ export interface AudioMeterData {
 }
 
 export const ALL_LIBRARY_ID = '__all_library__';
+export const PLAY_QUEUE_ID = '__play_queue__';

@@ -190,8 +190,7 @@ export const TrackList: React.FC<TrackListProps> = ({
     };
   }, [draggingId, canReorder, reorderAtClientY]);
 
-  const showToolbar =
-    !hideSearchAndSelect || selectedIds.length > 0 || searchQuery.trim() !== '';
+  const showToolbar = !hideSearchAndSelect || searchQuery.trim() !== '';
 
   return (
     <>
@@ -223,8 +222,8 @@ export const TrackList: React.FC<TrackListProps> = ({
             </button>
           )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {!hideSearchAndSelect && (
+          {!hideSearchAndSelect && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -236,49 +235,49 @@ export const TrackList: React.FC<TrackListProps> = ({
                 {allVisibleSelected ? <CheckSquare size={18} /> : <Square size={18} />}
                 {allVisibleSelected ? t.deselectAll : t.selectAll}
               </button>
-            )}
 
-            {selectedIds.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => onAddToPlayQueue(selectedIds)}
-                >
-                  <ListPlus size={18} />
-                  {formatMsg(t.addToQueueCount, { count: selectedIds.length })}
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onOpenAssignModal(selectedIds)}
-                >
-                  <FolderInput size={18} />
-                  {formatMsg(t.assignToPlaylistCount, { count: selectedIds.length })}
-                </button>
-
-                {isFolderView && (
+              {selectedIds.length > 0 && (
+                <>
                   <button
                     type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => onRemoveFromFolder(selectedIds)}
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onAddToPlayQueue(selectedIds)}
                   >
-                    <Trash2 size={18} />
-                    {t.removeFromPlaylist}
+                    <ListPlus size={18} />
+                    {formatMsg(t.addToQueueCount, { count: selectedIds.length })}
                   </button>
-                )}
 
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={onClearSelection}
-                >
-                  {formatMsg(t.clearSelectionCount, { count: selectedIds.length })}
-                </button>
-              </>
-            )}
-          </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onOpenAssignModal(selectedIds)}
+                  >
+                    <FolderInput size={18} />
+                    {formatMsg(t.assignToPlaylistCount, { count: selectedIds.length })}
+                  </button>
+
+                  {isFolderView && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => onRemoveFromFolder(selectedIds)}
+                    >
+                      <Trash2 size={18} />
+                      {t.removeFromPlaylist}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={onClearSelection}
+                  >
+                    {formatMsg(t.clearSelectionCount, { count: selectedIds.length })}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 
